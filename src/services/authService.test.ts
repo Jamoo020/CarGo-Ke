@@ -113,4 +113,17 @@ describe("public registration roles", () => {
     expect(mockedPrisma.user.findUnique).not.toHaveBeenCalled();
     expect(mockedPrisma.user.create).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { email: "a", password: "Password123!" },
+    { email: "customer@example.test", password: "short" },
+    { email: "customer@example.test", password: "x".repeat(73) },
+  ])("rejects invalid registration data when the shared service is called directly", async ({ email, password }) => {
+    await expect(
+      registerUser(email, password, undefined, UserRole.CUSTOMER),
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    expect(mockedPrisma.user.findUnique).not.toHaveBeenCalled();
+    expect(mockedPrisma.user.create).not.toHaveBeenCalled();
+  });
 });

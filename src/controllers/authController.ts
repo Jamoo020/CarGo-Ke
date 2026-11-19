@@ -8,6 +8,7 @@ import {
 import { findUserByEmail, findUserById, sanitizeUser } from "../services/userService";
 import { AppError } from "../errors/AppError";
 import { AuthRequest } from "../middleware/authMiddleware";
+import { validateLoginInput } from "../authValidation";
 
 export async function register(req: Request, res: Response, next: NextFunction) {
   try {
@@ -38,12 +39,13 @@ export async function login(req: Request, res: Response, next: NextFunction) {
       throw new AppError("Email and password are required", 400);
     }
 
-    const user = await findUserByEmail(email);
+    const validatedInput = validateLoginInput(email, password);
+    const user = await findUserByEmail(validatedInput.email);
     if (!user) {
       throw new AppError("Invalid credentials", 401);
     }
 
-    const valid = await comparePassword(password, user.passwordHash);
+    const valid = await comparePassword(validatedInput.password, user.passwordHash);
     if (!valid) {
       throw new AppError("Invalid credentials", 401);
     }

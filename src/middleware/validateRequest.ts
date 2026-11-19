@@ -1,27 +1,38 @@
 import { NextFunction, Request, Response } from "express";
+import { validateLoginInput, validateRegistrationInput } from "../authValidation";
 import { AppError } from "../errors/AppError";
 
 export function validateRegistration(req: Request, res: Response, next: NextFunction) {
-  const { email, password, role } = req.body;
+  const body = req.body ?? {};
+  const { email, password, role, fullName } = body;
   if (!email || !password || !role) {
     return next(new AppError("email, password, and role are required", 400));
   }
 
-  if (typeof email !== "string" || typeof password !== "string" || typeof role !== "string") {
+  if (typeof role !== "string") {
     return next(new AppError("Invalid input types", 400));
+  }
+
+  try {
+    req.body = { ...body, ...validateRegistrationInput(email, password, fullName) };
+  } catch (error) {
+    return next(error);
   }
 
   next();
 }
 
 export function validateLogin(req: Request, res: Response, next: NextFunction) {
-  const { email, password } = req.body;
+  const body = req.body ?? {};
+  const { email, password } = body;
   if (!email || !password) {
     return next(new AppError("email and password are required", 400));
   }
 
-  if (typeof email !== "string" || typeof password !== "string") {
-    return next(new AppError("Invalid input types", 400));
+  try {
+    req.body = { ...body, ...validateLoginInput(email, password) };
+  } catch (error) {
+    return next(error);
   }
 
   next();

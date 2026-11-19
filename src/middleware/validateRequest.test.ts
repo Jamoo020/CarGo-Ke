@@ -1,6 +1,10 @@
 import { NextFunction, Request, Response } from "express";
 import { AppError } from "../errors/AppError";
-import { validateTransportRequestCreation } from "./validateRequest";
+import {
+  validateLogin,
+  validateRegistration,
+  validateTransportRequestCreation,
+} from "./validateRequest";
 
 describe("validateTransportRequestCreation location requirements", () => {
   const validBody = {
@@ -48,5 +52,66 @@ describe("validateTransportRequestCreation location requirements", () => {
     expect(next.mock.calls[0]?.[0]).toMatchObject({
       message: "Driving route distance, duration, and polyline must be provided together",
     } satisfies Partial<AppError>);
+  });
+});
+
+describe("registration and login validation", () => {
+  function runAuthValidation(
+    validator: typeof validateLogin | typeof validateRegistration,
+    body: Record<string, unknown>,
+  ) {
+    const req = { body } as Request;
+    const next = jest.fn();
+    validator(req, {} as Response, next as NextFunction);
+    return { req, next };
+  }
+
+  it("trims registration email and an optional full name", () => {
+    const { req, next } = runAuthValidation(validateRegistration, {
+      email: " person@example.com ",
+      password: "passphrase",
+      fullName: "  Jane Doe  ",
+      role: "CUSTOMER",
+    });
+
+    expect(next).toHaveBeenCalledWith();
+    expect(req.body.email).toBe("person@example.com");
+    expect(req.body.fullName).toBe("Jane Doe");
+  });
+
+  it.each([
+    {
+      scenario: "invalid email",
+      body: { email: "a", password: "passphrase", role: "CUSTOMER" },
+    },
+    {
+      scenario: "email over 254 characters",
+      body: { email: `${"a".repeat(243)}@example.com`, password: "passphrase", role: "CUSTOMER" },
+    },
+    {
+      scenario: "short password",
+      body: { email: "person@example.com", password: "short", role: "CUSTOMER" },
+    },
+    {
+      scenario: "password over 72 UTF-8 bytes",
+      body: { email: "person@example.com", password: "x".repeat(73), role: "CUSTOMER" },
+    },
+    {
+      scenario: "blank full name",
+      body: { email: "person@example.com", password: "passphrase", fullName: "   ", role: "CUSTOMER" },
+    },
+  ])("rejects registration with $scenario", ({ body }) => {
+    const { next } = runAuthValidation(validateRegistration, body);
+    expect(next.mock.calls[0]?.[0]).toMatchObject({ statusCode: 400 });
+  });
+
+  it("allows a shorter legacy password on login and trims the email", () => {
+    const { req, next } = runAuthValidation(validateLogin, {
+      email: " person@example.com ",
+      password: "x",
+    });
+
+    expect(next).toHaveBeenCalledWith();
+    expect(req.body.email).toBe("person@example.com");
   });
 });

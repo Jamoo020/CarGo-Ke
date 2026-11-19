@@ -4,6 +4,7 @@ import { prisma } from "../db";
 import { DriverVerificationStatus, UserRole } from "@prisma/client";
 import { config } from "../config";
 import { AppError } from "../errors/AppError";
+import { validateRegistrationInput } from "../authValidation";
 
 const SALT_ROUNDS = 12;
 
@@ -38,19 +39,20 @@ export async function registerUser(
     throw new AppError("Invalid role for public registration", 400);
   }
 
-  const existing = await prisma.user.findUnique({ where: { email } });
+  const validatedInput = validateRegistrationInput(email, password, fullName);
+  const existing = await prisma.user.findUnique({ where: { email: validatedInput.email } });
   if (existing) {
     throw new Error("Email already in use");
   }
 
-  const passwordHash = await hashPassword(password);
+  const passwordHash = await hashPassword(validatedInput.password);
 
   return prisma.$transaction(async (tx) => {
     const createdUser = await tx.user.create({
       data: {
-        email,
+        email: validatedInput.email,
         passwordHash,
-        fullName,
+        fullName: validatedInput.fullName,
         role,
       },
     });
