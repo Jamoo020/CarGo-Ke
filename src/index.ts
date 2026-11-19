@@ -3,6 +3,7 @@ import app from "./app";
 import { config } from "./config";
 import { Server as SocketIOServer } from "socket.io";
 import { configureTripSockets, isAllowedSocketOrigin } from "./socket";
+import { storageService } from "./services/storageService";
 
 const port = config.port;
 const server = http.createServer(app);
@@ -23,6 +24,18 @@ const io = new SocketIOServer(server, {
 
 configureTripSockets(io);
 
-server.listen(port, () => {
-  console.log(`CarGo Kenya backend is running on http://localhost:${port}`);
-});
+async function startServer(): Promise<void> {
+  try {
+    await storageService.cleanupStaleTemporaryFiles(24 * 60 * 60 * 1000);
+  } catch (error) {
+    console.error("[Startup] Failed to clean stale inspection uploads; refusing to start.", error);
+    process.exitCode = 1;
+    return;
+  }
+
+  server.listen(port, () => {
+    console.log(`CarGo Kenya backend is running on http://localhost:${port}`);
+  });
+}
+
+void startServer();

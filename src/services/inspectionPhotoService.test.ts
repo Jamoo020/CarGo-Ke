@@ -1,4 +1,6 @@
 import express from "express";
+import fs from "fs";
+import path from "path";
 import request from "supertest";
 import { AccountStatus, UserRole } from "@prisma/client";
 import { prisma } from "../db";
@@ -27,6 +29,8 @@ jest.mock("./authService", () => ({
 
 jest.mock("./storageService", () => ({
   storageService: {
+    getInspectionTempDirectory: jest.fn(),
+    cleanupTemporaryFiles: jest.fn(),
     storeFile: jest.fn(),
     retrieveFile: jest.fn(),
   },
@@ -34,10 +38,14 @@ jest.mock("./storageService", () => ({
 
 const mockedPrisma = prisma as jest.Mocked<typeof prisma>;
 const mockedVerifyJwtToken = verifyJwtToken as jest.Mock;
+const mockedGetInspectionTempDirectory = storageService.getInspectionTempDirectory as jest.Mock;
+const mockedCleanupTemporaryFiles = storageService.cleanupTemporaryFiles as jest.Mock;
 const mockedStoreFile = storageService.storeFile as jest.Mock;
 const mockedRetrieveFile = storageService.retrieveFile as jest.Mock;
 const tripId = "11111111-1111-4111-8111-111111111111";
 const fileName = "0123456789abcdef0123456789abcdef.jpg";
+let testUploadTempDirectory: string;
+let cleanupOperations: Promise<unknown>[];
 
 function setTrip({
   customerId = "customer-1",
@@ -95,8 +103,35 @@ function requestWithJpegFiles(fileCount: number, fileSize: number) {
 }
 
 describe("inspection photo access", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     jest.clearAllMocks();
+    cleanupOperations = [];
+    const testTempRoot = path.resolve("uploads", "tmp", "inspection-photo-tests");
+    await fs.promises.mkdir(testTempRoot, { recursive: true });
+    testUploadTempDirectory = await fs.promises.mkdtemp(path.join(testTempRoot, "case-"));
+    mockedGetInspectionTempDirectory.mockReturnValue(testUploadTempDirectory);
+    mockedCleanupTemporaryFiles.mockImplementation(async (filePaths: string[]) => {
+      const cleanup = Promise.all(filePaths.map(async (filePath) => {
+        await fs.promises.rm(filePath, { force: true });
+      })).then(() => undefined);
+      cleanupOperations.push(cleanup);
+      return cleanup;
+    });
+    mockedStoreFile.mockImplementation(async (
+      tempFilePath: string,
+      mimeType: string,
+      _originalFileName: string,
+      subdirectory: string,
+    ) => {
+      const stats = await fs.promises.stat(tempFilePath);
+      const extension = mimeType === "image/jpeg" ? "jpg" : mimeType === "image/png" ? "png" : "webp";
+      const storedFileName = `${path.basename(tempFilePath, ".upload")}.${extension}`;
+      const targetDir = path.join(testUploadTempDirectory, "final", subdirectory);
+      await fs.promises.mkdir(targetDir, { recursive: true });
+      const targetPath = path.join(targetDir, storedFileName);
+      await fs.promises.rename(tempFilePath, targetPath);
+      return { fileName: storedFileName, filePath: targetPath, mimeType, size: stats.size };
+    });
     setTrip();
     mockedRetrieveFile.mockResolvedValue({
       fileData: Buffer.from("photo"),
@@ -108,6 +143,11 @@ describe("inspection photo access", () => {
       role: UserRole.ADMIN,
       accountStatus: AccountStatus.ACTIVE,
     });
+  });
+
+  afterEach(async () => {
+    await Promise.all(cleanupOperations);
+    await fs.promises.rm(testUploadTempDirectory, { recursive: true, force: true });
   });
 
   it("rejects anonymous photo requests at the route", async () => {
@@ -340,13 +380,6 @@ describe("inspection photo access", () => {
       role: UserRole.CUSTOMER,
       accountStatus: AccountStatus.ACTIVE,
     });
-    mockedStoreFile.mockResolvedValue({
-      fileName,
-      filePath: `uploads/inspections/${tripId}/${fileName}`,
-      mimeType: "image/jpeg",
-      size: jpegBuffer.length,
-    });
-
     const response = await request(app)
       .post(`/api/trips/${tripId}/inspections/photos`)
       .set("Authorization", "Bearer valid-token")
@@ -354,7 +387,7 @@ describe("inspection photo access", () => {
 
     expect(response.status).toBe(200);
     expect(mockedStoreFile).toHaveBeenCalledWith(
-      jpegBuffer,
+      expect.stringContaining(testUploadTempDirectory),
       "image/jpeg",
       "photo.jpg",
       `inspections/${tripId}`,
@@ -381,22 +414,16 @@ describe("inspection photo access", () => {
     expect(response.status).toBe(400);
     expect(response.body.error).toContain("Unsupported file type");
     expect(mockedStoreFile).not.toHaveBeenCalled();
+    expect(mockedCleanupTemporaryFiles).toHaveBeenCalledTimes(1);
   });
 
   it("accepts three 4 MiB files under the 20 MiB aggregate limit", async () => {
     authenticateCustomerForUpload();
-    mockedStoreFile.mockResolvedValue({
-      fileName,
-      filePath: `uploads/inspections/${tripId}/${fileName}`,
-      mimeType: "image/jpeg",
-      size: 4 * 1024 * 1024,
-    });
-
     const response = await requestWithJpegFiles(3, 4 * 1024 * 1024);
 
     expect(response.status).toBe(200);
     expect(mockedStoreFile).toHaveBeenCalledTimes(3);
-  });
+  }, 30000);
 
   it("rejects six 4 MiB files over the 20 MiB aggregate limit", async () => {
     authenticateCustomerForUpload();
@@ -406,5 +433,45 @@ describe("inspection photo access", () => {
     expect(response.status).toBe(400);
     expect(response.body.error).toBe("Total upload size exceeds maximum allowed (20 MB)");
     expect(mockedStoreFile).not.toHaveBeenCalled();
+    expect(mockedCleanupTemporaryFiles).toHaveBeenCalledTimes(1);
+  }, 30000);
+
+  it("returns 400 and cleans completed files when Multer rejects an oversized file", async () => {
+    authenticateCustomerForUpload();
+    const oversizedJpeg = Buffer.alloc(5 * 1024 * 1024 + 1);
+    oversizedJpeg.set([0xff, 0xd8, 0xff]);
+
+    const response = await request(app)
+      .post(`/api/trips/${tripId}/inspections/photos`)
+      .set("Authorization", "Bearer valid-token")
+      .attach("files", Buffer.from([0xff, 0xd8, 0xff]), {
+        filename: "first.jpg",
+        contentType: "image/jpeg",
+      })
+      .attach("files", oversizedJpeg, {
+        filename: "oversized.jpg",
+        contentType: "image/jpeg",
+      });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error).toContain("File too large");
+    expect(mockedStoreFile).not.toHaveBeenCalled();
+    expect(mockedCleanupTemporaryFiles).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns the upload error without waiting for temporary-file cleanup", async () => {
+    authenticateCustomerForUpload();
+    mockedCleanupTemporaryFiles.mockReturnValueOnce(new Promise<void>(() => {}));
+
+    const response = await request(app)
+      .post(`/api/trips/${tripId}/inspections/photos`)
+      .set("Authorization", "Bearer valid-token")
+      .attach("files", Buffer.from("not an image"), {
+        filename: "fake.jpg",
+        contentType: "image/jpeg",
+      });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error).toContain("Unsupported file type");
   });
 });

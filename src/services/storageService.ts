@@ -29,50 +29,107 @@ export class StorageService {
     this.ensureDirectoryExists(this.uploadsDir);
   }
 
+  getInspectionTempDirectory(): string {
+    const tempDir = path.resolve(this.uploadsDir, "tmp", "inspection-photos");
+    this.ensureDirectoryExists(tempDir);
+    return tempDir;
+  }
+
+  private resolveTemporaryFilePath(filePath: string): string {
+    const tempDir = this.getInspectionTempDirectory();
+    const realPath = path.resolve(filePath);
+    const relativePath = path.relative(tempDir, realPath);
+    if (!relativePath || relativePath.startsWith("..") || path.isAbsolute(relativePath)) {
+      throw new AppError("Invalid temporary upload path", 400);
+    }
+    return realPath;
+  }
+
+  async cleanupTemporaryFiles(filePaths: string[]): Promise<void> {
+    await Promise.all(filePaths.map(async (filePath) => {
+      const realPath = this.resolveTemporaryFilePath(filePath);
+      try {
+        await fs.promises.unlink(realPath);
+      } catch (error) {
+        if (error instanceof Error && "code" in error && error.code === "ENOENT") return;
+        console.error("[StorageService] Temporary upload cleanup failed", error);
+        throw new AppError("Failed to clean temporary upload file", 500);
+      }
+    }));
+  }
+
+  async cleanupStaleTemporaryFiles(maxAgeMs: number): Promise<void> {
+    if (!Number.isFinite(maxAgeMs) || maxAgeMs < 0) {
+      throw new AppError("Invalid temporary upload cleanup age", 500);
+    }
+
+    const tempDir = this.getInspectionTempDirectory();
+    const cutoff = Date.now() - maxAgeMs;
+    const entries = await fs.promises.readdir(tempDir, { withFileTypes: true });
+
+    for (const entry of entries) {
+      if (!entry.isFile()) continue;
+      const filePath = path.join(tempDir, entry.name);
+      const stats = await fs.promises.stat(filePath);
+      if (stats.mtimeMs < cutoff) {
+        await this.cleanupTemporaryFiles([filePath]);
+      }
+    }
+  }
+
   /**
    * Store an uploaded file safely
    */
   async storeFile(
-    fileBuffer: Buffer,
+    tempFilePath: string,
     mimeType: string,
     _originalFileName: string,
     subdirectory: string,
   ): Promise<StoredFile> {
-    // Validate inputs
-    if (!fileBuffer || fileBuffer.length === 0) {
-      throw new AppError("File buffer is empty", 400);
-    }
-
-    // Generate unique filename to prevent collisions and path traversal
-    const uniqueFileName = `${crypto.randomBytes(16).toString("hex")}.${this.getExtensionFromMimeType(mimeType)}`;
-
-    // Construct safe path
-    const targetDir = path.join(this.uploadsDir, subdirectory);
-    this.ensureDirectoryExists(targetDir);
-
-    const filePath = path.join(targetDir, uniqueFileName);
-
-    // Prevent path traversal attacks
-    const realTargetDir = path.resolve(targetDir);
-    const realFilePath = path.resolve(filePath);
-
-    if (!realFilePath.startsWith(realTargetDir)) {
-      throw new AppError("Invalid file path", 400);
-    }
-
-    // Write file
+    const realTempFilePath = this.resolveTemporaryFilePath(tempFilePath);
+    let moved = false;
     try {
-      fs.writeFileSync(realFilePath, fileBuffer as any);
-    } catch (error) {
-      throw new AppError(`Failed to store file: ${error instanceof Error ? error.message : "unknown error"}`, 500);
-    }
+      const sourceStats = await fs.promises.stat(realTempFilePath);
+      if (!sourceStats.isFile() || sourceStats.size === 0) {
+        throw new AppError("Uploaded file is empty", 400);
+      }
 
-    return {
-      fileName: uniqueFileName,
-      filePath: realFilePath,
-      mimeType,
-      size: fileBuffer.length,
-    };
+      const uploadsRoot = path.resolve(this.uploadsDir);
+      const realTargetDir = path.resolve(uploadsRoot, subdirectory);
+      const relativeTargetDir = path.relative(uploadsRoot, realTargetDir);
+      if (
+        relativeTargetDir === ".." ||
+        relativeTargetDir.startsWith(`..${path.sep}`) ||
+        path.isAbsolute(relativeTargetDir)
+      ) {
+        throw new AppError("Invalid file path", 400);
+      }
+      this.ensureDirectoryExists(realTargetDir);
+
+      const uniqueFileName = `${crypto.randomBytes(16).toString("hex")}.${this.getExtensionFromMimeType(mimeType)}`;
+      const realFilePath = path.join(realTargetDir, uniqueFileName);
+      const targetStats = await fs.promises.stat(realTargetDir);
+      if (sourceStats.dev !== targetStats.dev) {
+        throw new AppError("Temporary and final upload directories must share a filesystem", 500);
+      }
+
+      await fs.promises.rename(realTempFilePath, realFilePath);
+      moved = true;
+      return {
+        fileName: uniqueFileName,
+        filePath: realFilePath,
+        mimeType,
+        size: sourceStats.size,
+      };
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      console.error("[StorageService] Failed to store uploaded file", error);
+      throw new AppError("Failed to store file", 500);
+    } finally {
+      if (!moved) {
+        await this.cleanupTemporaryFiles([realTempFilePath]);
+      }
+    }
   }
 
   /**

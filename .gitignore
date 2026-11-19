@@ -12,6 +12,7 @@ scripts/debug/
 scripts/create-dev-admin.ts
 uploads/
 uploads/
+uploads/tmp/inspection-photos/
 ~$*
 check-db-connection.js
 check-inspections.js

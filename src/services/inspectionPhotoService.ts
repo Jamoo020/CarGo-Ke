@@ -20,12 +20,16 @@ export interface InspectionPhotoUpload {
   size: number;
 }
 
-export async function validateMagicBytes(buffer: Buffer, declaredMimeType: string): Promise<void> {
-  if (buffer.length === 0) {
+export async function validateMagicBytes(
+  filePath: string,
+  fileSize: number,
+  declaredMimeType: string,
+): Promise<void> {
+  if (fileSize === 0) {
     throw new AppError("Uploaded file is empty", 400);
   }
 
-  const detected = await FileType.fromBuffer(buffer);
+  const detected = await FileType.fromFile(filePath);
   if (
     !detected ||
     !VALID_INSPECTION_PHOTO_MIME_TYPES.has(detected.mime) ||
@@ -49,7 +53,7 @@ export async function uploadInspectionPhoto(
   await verifyTripParticipation(tripId, currentUser);
 
   // Validate file
-  if (!file.buffer || file.buffer.length === 0) {
+  if (!file.path || file.size === 0) {
     throw new AppError("Uploaded file is empty", 400);
   }
 
@@ -57,14 +61,19 @@ export async function uploadInspectionPhoto(
     throw new AppError("Unsupported file type. Upload JPG, PNG, or WebP images only.", 400);
   }
 
-  const maxFileSize = 10 * 1024 * 1024; // 10 MB
-  if (file.buffer.length > maxFileSize) {
-    throw new AppError("File size exceeds maximum allowed (10 MB)", 400);
+  const maxFileSize = 5 * 1024 * 1024;
+  if (file.size > maxFileSize) {
+    throw new AppError("File size exceeds maximum allowed (5 MB)", 400);
   }
 
   // Store the file
   const subdirectory = `inspections/${tripId}`;
-  const storedFile: StoredFile = await storageService.storeFile(file.buffer, file.mimetype, file.originalname, subdirectory);
+  const storedFile: StoredFile = await storageService.storeFile(
+    file.path,
+    file.mimetype,
+    file.originalname,
+    subdirectory,
+  );
 
   // Generate URL reference (can be internal API route or external URL)
   const photoId = storedFile.fileName.split(".")[0];
