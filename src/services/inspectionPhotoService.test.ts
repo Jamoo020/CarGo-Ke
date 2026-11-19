@@ -459,6 +459,18 @@ describe("inspection photo access", () => {
     expect(mockedCleanupTemporaryFiles).toHaveBeenCalledTimes(1);
   });
 
+  it("rejects multipart array field indexes above the configured limit", async () => {
+    authenticateCustomerForUpload();
+
+    const response = await request(app)
+      .post(`/api/trips/${tripId}/inspections/photos`)
+      .set("Authorization", "Bearer valid-token")
+      .field("items[11]", "value");
+
+    expect(response.status).toBe(400);
+    expect(response.body.error).toBe("Field name array index too large");
+  });
+
   it("returns the upload error without waiting for temporary-file cleanup", async () => {
     authenticateCustomerForUpload();
     mockedCleanupTemporaryFiles.mockReturnValueOnce(new Promise<void>(() => {}));

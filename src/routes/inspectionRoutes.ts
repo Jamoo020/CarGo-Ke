@@ -31,6 +31,7 @@ const upload = multer({
   limits: {
     fileSize: 5 * 1024 * 1024,
     files: 10,
+    fieldArrayIndexLimit: 10,
   },
   fileFilter: (_req, file, callback) => {
     const allowedMimeTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
