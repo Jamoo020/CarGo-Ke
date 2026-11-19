@@ -67,6 +67,33 @@ const app = express();
 app.use("/api", inspectionRoutes);
 app.use(errorHandler);
 
+function authenticateCustomerForUpload() {
+  mockedVerifyJwtToken.mockReturnValue(currentUser("customer-1", UserRole.CUSTOMER));
+  (mockedPrisma.user.findUnique as jest.Mock).mockResolvedValue({
+    id: "customer-1",
+    role: UserRole.CUSTOMER,
+    accountStatus: AccountStatus.ACTIVE,
+  });
+}
+
+function requestWithJpegFiles(fileCount: number, fileSize: number) {
+  const jpegBuffer = Buffer.alloc(fileSize);
+  jpegBuffer.set([0xff, 0xd8, 0xff]);
+
+  let uploadRequest = request(app)
+    .post(`/api/trips/${tripId}/inspections/photos`)
+    .set("Authorization", "Bearer valid-token");
+
+  for (let index = 0; index < fileCount; index += 1) {
+    uploadRequest = uploadRequest.attach("files", jpegBuffer, {
+      filename: `photo-${index}.jpg`,
+      contentType: "image/jpeg",
+    });
+  }
+
+  return uploadRequest;
+}
+
 describe("inspection photo access", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -353,6 +380,31 @@ describe("inspection photo access", () => {
 
     expect(response.status).toBe(400);
     expect(response.body.error).toContain("Unsupported file type");
+    expect(mockedStoreFile).not.toHaveBeenCalled();
+  });
+
+  it("accepts three 4 MiB files under the 20 MiB aggregate limit", async () => {
+    authenticateCustomerForUpload();
+    mockedStoreFile.mockResolvedValue({
+      fileName,
+      filePath: `uploads/inspections/${tripId}/${fileName}`,
+      mimeType: "image/jpeg",
+      size: 4 * 1024 * 1024,
+    });
+
+    const response = await requestWithJpegFiles(3, 4 * 1024 * 1024);
+
+    expect(response.status).toBe(200);
+    expect(mockedStoreFile).toHaveBeenCalledTimes(3);
+  });
+
+  it("rejects six 4 MiB files over the 20 MiB aggregate limit", async () => {
+    authenticateCustomerForUpload();
+
+    const response = await requestWithJpegFiles(6, 4 * 1024 * 1024);
+
+    expect(response.status).toBe(400);
+    expect(response.body.error).toBe("Total upload size exceeds maximum allowed (20 MB)");
     expect(mockedStoreFile).not.toHaveBeenCalled();
   });
 });
