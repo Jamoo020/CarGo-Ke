@@ -10,7 +10,7 @@ import { AppError } from "../errors/AppError";
 import inspectionRoutes from "../routes/inspectionRoutes";
 import { serveInspectionPhotoController } from "../controllers/inspectionController";
 import { verifyJwtToken } from "./authService";
-import { getInspectionPhotoStream } from "./inspectionPhotoService";
+import { getInspectionPhotoStream, validateMagicBytes } from "./inspectionPhotoService";
 import { storageService } from "./storageService";
 import * as adminService from "./adminService";
 
@@ -148,6 +148,61 @@ describe("inspection photo access", () => {
   afterEach(async () => {
     await Promise.all(cleanupOperations);
     await fs.promises.rm(testUploadTempDirectory, { recursive: true, force: true });
+  });
+
+  it("detects JPEG, PNG, and WebP magic bytes and returns their MIME types", async () => {
+    const signatures: Array<{ bytes: Uint8Array; mimeType: string }> = [
+      { bytes: new Uint8Array([0xff, 0xd8, 0xff]), mimeType: "image/jpeg" },
+      {
+        bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+        mimeType: "image/png",
+      },
+      {
+        bytes: new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]),
+        mimeType: "image/webp",
+      },
+    ];
+
+    for (const [index, signature] of signatures.entries()) {
+      const filePath = path.join(testUploadTempDirectory, `signature-${index}.bin`);
+      await fs.promises.writeFile(filePath, signature.bytes);
+      await expect(
+        validateMagicBytes(filePath, signature.bytes.length, signature.mimeType),
+      ).resolves.toBe(signature.mimeType);
+    }
+
+    const jpegPath = path.join(testUploadTempDirectory, "signature-0.bin");
+    await expect(validateMagicBytes(jpegPath, 3, "image/png")).rejects.toMatchObject({
+      statusCode: 400,
+    });
+  });
+
+  it("detects JPEG when the full 12-byte header is available", async () => {
+    const jpeg = new Uint8Array(20);
+    jpeg.set([0xff, 0xd8, 0xff]);
+    const filePath = path.join(testUploadTempDirectory, "jpeg-20.bin");
+    await fs.promises.writeFile(filePath, jpeg);
+
+    await expect(validateMagicBytes(filePath, jpeg.length, "image/jpeg")).resolves.toBe("image/jpeg");
+  });
+
+  it("detects PNG when the full 12-byte header is available", async () => {
+    const png = new Uint8Array(20);
+    png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const filePath = path.join(testUploadTempDirectory, "png-20.bin");
+    await fs.promises.writeFile(filePath, png);
+
+    await expect(validateMagicBytes(filePath, png.length, "image/png")).resolves.toBe("image/png");
+  });
+
+  it("rejects a short RIFF file that cannot contain the WebP signature", async () => {
+    const riff = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x00]);
+    const filePath = path.join(testUploadTempDirectory, "short-riff.bin");
+    await fs.promises.writeFile(filePath, riff);
+
+    await expect(validateMagicBytes(filePath, riff.length, "image/webp")).rejects.toMatchObject({
+      statusCode: 400,
+    });
   });
 
   it("rejects anonymous photo requests at the route", async () => {

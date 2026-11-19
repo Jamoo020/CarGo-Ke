@@ -1,5 +1,5 @@
+import fs from "fs";
 import path from "path";
-import * as FileType from "file-type";
 import { prisma } from "../db";
 import { UserRole } from "@prisma/client";
 import { FileData, storageService, StoredFile } from "./storageService";
@@ -11,6 +11,20 @@ import { Express } from "express";
 const TRIP_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const INSPECTION_FILE_NAME_PATTERN = /^[0-9a-f]{32}\.(?:jpg|png|webp)$/;
 const VALID_INSPECTION_PHOTO_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const JPEG_SIGNATURE = [0xff, 0xd8, 0xff];
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const RIFF_SIGNATURE = [0x52, 0x49, 0x46, 0x46];
+const WEBP_SIGNATURE = [0x57, 0x45, 0x42, 0x50];
+
+function hasSignatureAt(
+  header: Uint8Array,
+  bytesRead: number,
+  signature: readonly number[],
+  offset: number,
+): boolean {
+  return bytesRead >= offset + signature.length &&
+    signature.every((byte, index) => header[offset + index] === byte);
+}
 
 export interface InspectionPhotoUpload {
   photoId: string;
@@ -24,19 +38,42 @@ export async function validateMagicBytes(
   filePath: string,
   fileSize: number,
   declaredMimeType: string,
-): Promise<void> {
+): Promise<string> {
   if (fileSize === 0) {
     throw new AppError("Uploaded file is empty", 400);
   }
 
-  const detected = await FileType.fromFile(filePath);
+  const fileHandle = await fs.promises.open(filePath, "r");
+  const header = new Uint8Array(12);
+  let bytesRead = 0;
+  try {
+    const result = await fileHandle.read(header, 0, header.length, 0);
+    bytesRead = result.bytesRead;
+  } finally {
+    await fileHandle.close();
+  }
+
+  let detectedMimeType: string | undefined;
   if (
-    !detected ||
-    !VALID_INSPECTION_PHOTO_MIME_TYPES.has(detected.mime) ||
-    detected.mime !== declaredMimeType
+    hasSignatureAt(header, bytesRead, JPEG_SIGNATURE, 0)
   ) {
+    detectedMimeType = "image/jpeg";
+  } else if (
+    hasSignatureAt(header, bytesRead, PNG_SIGNATURE, 0)
+  ) {
+    detectedMimeType = "image/png";
+  } else if (
+    hasSignatureAt(header, bytesRead, RIFF_SIGNATURE, 0) &&
+    hasSignatureAt(header, bytesRead, WEBP_SIGNATURE, 8)
+  ) {
+    detectedMimeType = "image/webp";
+  }
+
+  if (!detectedMimeType || detectedMimeType !== declaredMimeType) {
     throw new AppError("Unsupported file type. Upload JPG, PNG, or WebP images only.", 400);
   }
+
+  return detectedMimeType;
 }
 
 /**
