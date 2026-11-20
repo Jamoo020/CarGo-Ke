@@ -116,6 +116,8 @@ describe("customer foundation workflow", () => {
           id: "quote-1",
           status: "SELECTED",
           amount: 1500,
+          carGoFee: 105,
+          bookingAmount: 1605,
           createdAt: "2024-01-01T00:00:00.000Z",
           driver: { user: { fullName: "Driver Alpha" } },
         },
@@ -498,6 +500,8 @@ describe("customer foundation workflow", () => {
           transportRequestId: "req-3",
           driverId: "drv-1",
           amount: 2500,
+          carGoFee: 175,
+          bookingAmount: 2675,
           message: "Available today",
           status: "PENDING",
           createdAt: "2024-01-01T00:00:00.000Z",
@@ -535,6 +539,8 @@ describe("customer foundation workflow", () => {
     });
 
     await userEvent.click(screen.getByRole("button", { name: /Accept quote/i }));
+    expect(screen.getAllByText(/Ksh\s?175/)).toHaveLength(2);
+    expect(screen.getAllByText(/Ksh\s?2,675/)).toHaveLength(2);
     await userEvent.click(screen.getByRole("button", { name: /Confirm quote/i }));
 
     await waitFor(() => {
@@ -622,6 +628,8 @@ describe("customer foundation workflow", () => {
           transportRequestId: "req-pay-1",
           driverId: "drv-1",
           amount: 5500,
+          carGoFee: 385,
+          bookingAmount: 5885,
           message: "Ready to go",
           status: "SELECTED",
           createdAt: "2024-01-01T00:00:00.000Z",
@@ -696,6 +704,8 @@ describe("customer foundation workflow", () => {
           transportRequestId: "req-pay-2",
           driverId: "drv-2",
           amount: 6500,
+          carGoFee: 455,
+          bookingAmount: 6955,
           message: "Available now",
           status: "SELECTED",
           createdAt: "2024-01-01T00:00:00.000Z",
@@ -804,6 +814,8 @@ describe("customer foundation workflow", () => {
           transportRequestId: "req-pay-confirm-1",
           driverId: "drv-confirm-1",
           amount: 5500,
+          carGoFee: 385,
+          bookingAmount: 5885,
           message: "Ready to go",
           status: "SELECTED",
           createdAt: "2024-01-01T00:00:00.000Z",
@@ -892,6 +904,8 @@ describe("customer foundation workflow", () => {
           transportRequestId: "req-dispute-1",
           driverId: "drv-3",
           amount: 7000,
+          carGoFee: 490,
+          bookingAmount: 7490,
           message: "Ready to go",
           status: "SELECTED",
           createdAt: "2024-01-01T00:00:00.000Z",
@@ -966,6 +980,8 @@ describe("customer foundation workflow", () => {
           transportRequestId: "req-dispute-2",
           driverId: "drv-4",
           amount: 7200,
+          carGoFee: 504,
+          bookingAmount: 7704,
           message: "Ready to go",
           status: "SELECTED",
           createdAt: "2024-01-01T00:00:00.000Z",
@@ -1071,6 +1087,8 @@ describe("customer foundation workflow", () => {
           transportRequestId: "req-dispute-3",
           driverId: "drv-5",
           amount: 7300,
+          carGoFee: 511,
+          bookingAmount: 7811,
           message: "Ready to go",
           status: "SELECTED",
           createdAt: "2024-01-01T00:00:00.000Z",
@@ -1163,6 +1181,8 @@ describe("customer foundation workflow", () => {
           transportRequestId: "req-3",
           driverId: "drv-1",
           amount: 2500,
+          carGoFee: 175,
+          bookingAmount: 2675,
           message: "Available today",
           status: "PENDING",
           createdAt: "2024-01-01T00:00:00.000Z",
@@ -1181,6 +1201,8 @@ describe("customer foundation workflow", () => {
           transportRequestId: "req-3",
           driverId: "drv-1",
           amount: 2500,
+          carGoFee: 175,
+          bookingAmount: 2675,
           message: "Available today",
           status: "SELECTED",
           createdAt: "2024-01-01T00:00:00.000Z",

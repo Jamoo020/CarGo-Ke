@@ -1,11 +1,13 @@
 import { TripStatus, UserRole, WalletTransactionType } from "@prisma/client";
 import { prisma } from "../db";
 import { getDriverForCurrentUser, verifyTripParticipation } from "./authorizationService";
-import { initializeTripWallet, releaseDriverFunds } from "./walletService";
+import { getTripWallet, initializeTripWallet, releaseDriverFunds } from "./walletService";
 
 jest.mock("../db", () => ({
   prisma: {
     $transaction: jest.fn(),
+    trip: { findUnique: jest.fn() },
+    tripWallet: { findUnique: jest.fn() },
   },
 }));
 
@@ -18,6 +20,7 @@ const mockedPrisma = prisma as jest.Mocked<typeof prisma>;
 const mockedGetDriver = getDriverForCurrentUser as jest.Mock;
 const mockedVerifyTrip = verifyTripParticipation as jest.Mock;
 const driverUser = { userId: "driver-user", role: UserRole.DRIVER };
+const customerUser = { userId: "customer-user", role: UserRole.CUSTOMER };
 
 function setupReleaseHarness(options: {
   tripStatuses?: Record<string, TripStatus>;
@@ -157,6 +160,7 @@ function setupReleaseHarness(options: {
       throw error;
     }
   });
+
   mockedGetDriver.mockResolvedValue({ id: "driver-profile", userId: "driver-user", verified: true, verificationStatus: "APPROVED" });
   mockedVerifyTrip.mockImplementation(async (tripId: string) => ({
     id: tripId,
@@ -371,6 +375,34 @@ describe("transaction-safe driver fund releases", () => {
     expect(harness.tripCounters["trip-1"]).toEqual({
       driverAmountReleased: 0,
       driverAmountRemaining: 110,
+    });
+  });
+
+  describe("trip wallet release schedule", () => {
+    beforeEach(() => {
+      jest.clearAllMocks();
+    });
+
+    it("returns the rounded 30/70 schedule derived from the driver fee", async () => {
+      (mockedPrisma.trip.findUnique as jest.Mock).mockResolvedValue({
+        id: "trip-1",
+        customerId: customerUser.userId,
+      });
+      (mockedPrisma.tripWallet.findUnique as jest.Mock).mockResolvedValue({
+        id: "trip-wallet-1",
+        tripId: "trip-1",
+        driverFee: 1500.55,
+        releaseAccountingVersion: 2,
+        transactions: [],
+      });
+
+      const wallet = await getTripWallet("trip-1", customerUser);
+
+      expect(wallet).toMatchObject({
+        firstRelease: 450.17,
+        finalRelease: 1050.38,
+      });
+      expect(Math.round((wallet.firstRelease + wallet.finalRelease + Number.EPSILON) * 100)).toBe(150055);
     });
   });
 });

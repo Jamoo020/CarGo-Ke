@@ -1,36 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { getTripWallet, listTrips, releaseDriverFunds } from "../lib/driver";
+import type { DriverWalletSummary } from "../lib/driver";
 import { formatReference, formatStatus } from "../lib/presentation";
-
-interface DriverWalletSummary {
-  id?: string;
-  tripId?: string;
-  driverFee?: number;
-  fuelBudget?: number;
-  carGoFee?: number;
-  driverAmountReleased?: number;
-  driverAmountRemaining?: number;
-  driverCompensationReleased?: number;
-  driverCompensationRemaining?: number;
-  releaseAccountingVersion?: number;
-  fuelAllocated?: number;
-  fuelSpent?: number;
-  fuelPending?: number;
-  fuelRemaining?: number;
-  fuelAccountingStatus?: string;
-  customerPaymentAmount?: number;
-  refundAmount?: number;
-  trip?: {
-    status?: string;
-    driverCompletionConfirmedAt?: string | null;
-    customerCompletionConfirmedAt?: string | null;
-    payment?: { status?: string; amount?: number } | null;
-    dispute?: { status?: string } | null;
-    refunds?: Array<{ id: string }>;
-  };
-  transactions?: Array<{ id: string; type: string; amount: number; note?: string | null; createdAt?: string }>;
-}
 
 export default function DriverWalletPage() {
   const [wallets, setWallets] = useState<DriverWalletSummary[]>([]);
@@ -51,14 +23,13 @@ export default function DriverWalletPage() {
         const walletResults = await Promise.allSettled(
           tripList.map(async (trip) => {
             const walletResponse = await getTripWallet(trip.id);
-            return walletResponse.data ?? null;
+            return walletResponse.data;
           }),
         );
 
         const walletEntries = walletResults
-          .filter((result): result is PromiseFulfilledResult<DriverWalletSummary | null> => result.status === "fulfilled")
-          .map((result) => result.value)
-          .filter((wallet): wallet is DriverWalletSummary => Boolean(wallet));
+          .filter((result): result is PromiseFulfilledResult<DriverWalletSummary> => result.status === "fulfilled")
+          .map((result) => result.value);
         const unexpectedFailure = walletResults.find(
           (result) => result.status === "rejected" && result.reason?.status !== "404",
         );
@@ -89,10 +60,10 @@ export default function DriverWalletPage() {
       const updated = response.data ?? null;
       if (updated?.tripId) {
         const walletResponse = await getTripWallet(updated.tripId);
-        const nextWallet = walletResponse.data ?? null;
+        const nextWallet = walletResponse.data;
         setWallets((current) => {
           const withoutCurrent = current.filter((entry) => entry.tripId !== updated.tripId);
-          return nextWallet ? [...withoutCurrent, nextWallet] : withoutCurrent;
+          return [...withoutCurrent, nextWallet];
         });
       }
       setReleaseMessage("Driver-fee installment credited to the internal driver wallet. No external payout was made.");
@@ -150,9 +121,8 @@ export default function DriverWalletPage() {
           {wallets.map((wallet) => {
             const trip = trips.find((item) => item.id === wallet.tripId);
             const legacyAccounting = wallet.releaseAccountingVersion !== 2;
-            const driverFeeMinorUnits = Math.round(((wallet.driverFee ?? 0) + Number.EPSILON) * 100);
-            const firstReleaseAmount = Math.round(driverFeeMinorUnits * 0.3) / 100;
-            const finalReleaseAmount = (driverFeeMinorUnits - Math.round(driverFeeMinorUnits * 0.3)) / 100;
+            const firstReleaseAmount = wallet.firstRelease;
+            const finalReleaseAmount = wallet.finalRelease;
             const firstRelease = wallet.transactions?.find((transaction) => transaction.type === "DRIVER_FIRST_RELEASE");
             const finalRelease = wallet.transactions?.find((transaction) => transaction.type === "DRIVER_FINAL_RELEASE");
             const tripStatus = wallet.trip?.status ?? trip?.status;
@@ -201,12 +171,12 @@ export default function DriverWalletPage() {
                     <dd>KSh {Number(wallet.carGoFee ?? 0).toFixed(2)}</dd>
                   </div>
                   <div>
-                    <dt>First driver-fee installment (30%)</dt>
-                    <dd>KSh {firstReleaseAmount.toFixed(2)} · {firstRelease ? "Credited" : "Pending"}</dd>
+                    <dt>{legacyAccounting ? "Calculated first installment schedule (30%)" : "First driver-fee installment (30%)"}</dt>
+                    <dd>KSh {firstReleaseAmount.toFixed(2)} · {legacyAccounting ? "Schedule only · not reconciled" : firstRelease ? "Credited" : "Pending"}</dd>
                   </div>
                   <div>
-                    <dt>Final driver-fee installment (70%)</dt>
-                    <dd>KSh {finalReleaseAmount.toFixed(2)} · {finalRelease ? "Credited" : "Pending"}</dd>
+                    <dt>{legacyAccounting ? "Calculated final installment schedule (70%)" : "Final driver-fee installment (70%)"}</dt>
+                    <dd>KSh {finalReleaseAmount.toFixed(2)} · {legacyAccounting ? "Schedule only · not reconciled" : finalRelease ? "Credited" : "Pending"}</dd>
                   </div>
                   <div>
                     <dt>Unreleased driver compensation</dt>

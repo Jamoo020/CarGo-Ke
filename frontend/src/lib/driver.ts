@@ -7,6 +7,37 @@ import {
   TransportRequestQueryResponse,
 } from "../types/customer";
 
+export interface DriverWalletSummary {
+  id?: string;
+  tripId?: string;
+  driverFee?: number;
+  firstRelease: number;
+  finalRelease: number;
+  fuelBudget?: number;
+  carGoFee?: number;
+  driverAmountReleased?: number;
+  driverAmountRemaining?: number;
+  driverCompensationReleased?: number;
+  driverCompensationRemaining?: number;
+  releaseAccountingVersion?: number;
+  fuelAllocated?: number;
+  fuelSpent?: number;
+  fuelPending?: number;
+  fuelRemaining?: number;
+  fuelAccountingStatus?: string;
+  customerPaymentAmount?: number;
+  refundAmount?: number;
+  trip?: {
+    status?: string;
+    driverCompletionConfirmedAt?: string | null;
+    customerCompletionConfirmedAt?: string | null;
+    payment?: { status?: string; amount?: number } | null;
+    dispute?: { status?: string } | null;
+    refunds?: Array<{ id: string }>;
+  };
+  transactions?: Array<{ id: string; type: string; amount: number; note?: string | null; createdAt?: string }>;
+}
+
 export function listAvailableRequests() {
   return apiGet<TransportRequestQueryResponse>("/api/transport-requests");
 }
@@ -28,7 +59,7 @@ export function getTrip(tripId: string) {
 }
 
 export function getTripWallet(tripId: string) {
-  return apiGet<{ data: any }>(`/api/trips/${tripId}/wallet`);
+  return apiGet<{ data: DriverWalletSummary }>(`/api/trips/${tripId}/wallet`);
 }
 
 export function releaseDriverFunds(tripId: string) {

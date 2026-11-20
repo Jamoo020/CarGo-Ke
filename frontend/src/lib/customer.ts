@@ -5,7 +5,7 @@ import {
   TransportRequestDetailResponse,
   TransportRequestQueryResponse,
   TransportRequestQuote,
-  TransportRequestQuoteResponse,
+  TransportRequestQuoteListResponse,
   Trip,
   TripQueryResponse,
   TripDetailResponse,
@@ -31,7 +31,7 @@ export function cancelTransportRequest(id: string) {
 }
 
 export function getTransportRequestQuotes(transportRequestId: string) {
-  return apiGet<TransportRequestQuoteResponse>(`/api/transport-requests/${transportRequestId}/quotes`);
+  return apiGet<TransportRequestQuoteListResponse>(`/api/transport-requests/${transportRequestId}/quotes`);
 }
 
 export function selectQuote(quoteId: string) {

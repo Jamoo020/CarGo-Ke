@@ -162,7 +162,12 @@ export async function getTripWallet(tripId: string, currentUser: CurrentUser) {
     throw new AppError("Trip wallet not found", 404);
   }
 
-  return wallet;
+  const release = calculateDriverRelease(wallet.driverFee);
+  return {
+    ...wallet,
+    firstRelease: fromCents(release.firstReleaseCents),
+    finalRelease: fromCents(release.finalReleaseCents),
+  };
 }
 
 async function releaseDriverFundsTx(

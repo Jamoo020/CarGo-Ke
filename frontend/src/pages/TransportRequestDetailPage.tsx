@@ -14,7 +14,7 @@ import {
 import PaymentMethodSelector, { PaymentMethod } from "../components/payment/PaymentMethodSelector";
 import {
   TransportRequest,
-  TransportRequestQuote,
+  TransportRequestQuoteWithFinancials,
   Trip,
   Payment,
   Dispute,
@@ -79,7 +79,7 @@ const DISPUTE_PRIORITIES: DisputePriority[] = ["LOW", "NORMAL", "HIGH"];
 export default function TransportRequestDetailPage() {
   const { requestId } = useParams();
   const [request, setRequest] = useState<TransportRequest | null>(null);
-  const [quotes, setQuotes] = useState<TransportRequestQuote[]>([]);
+  const [quotes, setQuotes] = useState<TransportRequestQuoteWithFinancials[]>([]);
   const [trip, setTrip] = useState<Trip | null>(null);
   const [payment, setPayment] = useState<Payment | null>(null);
   const [dispute, setDispute] = useState<Dispute | null>(null);
@@ -102,7 +102,7 @@ export default function TransportRequestDetailPage() {
   const [selectingQuoteId, setSelectingQuoteId] = useState<string | null>(null);
   const [selectQuoteError, setSelectQuoteError] = useState<string | null>(null);
   const [quoteSelectionSuccess, setQuoteSelectionSuccess] = useState<string | null>(null);
-  const [quoteConfirmation, setQuoteConfirmation] = useState<TransportRequestQuote | null>(null);
+  const [quoteConfirmation, setQuoteConfirmation] = useState<TransportRequestQuoteWithFinancials | null>(null);
   const [expandedQuoteId, setExpandedQuoteId] = useState<string | null>(null);
   const [isDiscoveringTrip, setIsDiscoveringTrip] = useState(false);
   const [tripDiscoveryError, setTripDiscoveryError] = useState<string | null>(null);
@@ -668,11 +668,11 @@ export default function TransportRequestDetailPage() {
             </div>
             <div>
               <span className="quote-market-label">CarGo service fee</span>
-              <strong>{formatCurrency((Number(quoteConfirmation.amount) + Number(quoteConfirmation.fuelBudget ?? 0)) * 0.07)}</strong>
+              <strong>{formatCurrency(quoteConfirmation.carGoFee)}</strong>
             </div>
             <div>
               <span className="quote-market-label">Total customer payment</span>
-              <strong>{formatCurrency((Number(quoteConfirmation.amount) + Number(quoteConfirmation.fuelBudget ?? 0)) * 1.07)}</strong>
+              <strong>{formatCurrency(quoteConfirmation.bookingAmount)}</strong>
             </div>
             <div>
               <span className="quote-market-label">Route</span>
@@ -797,12 +797,12 @@ export default function TransportRequestDetailPage() {
 
                   <div className="quote-market-price">
                     <span className="quote-market-label">CarGo service fee</span>
-                    <strong>{formatCurrency(((Number(quote.amount) + Number(quote.fuelBudget ?? 0)) * 0.07))}</strong>
+                    <strong>{formatCurrency(quote.carGoFee)}</strong>
                   </div>
 
                   <div className="quote-market-price">
                     <span className="quote-market-label">Customer total</span>
-                    <strong>{formatCurrency(((Number(quote.amount) + Number(quote.fuelBudget ?? 0)) * 1.07))}</strong>
+                    <strong>{formatCurrency(quote.bookingAmount)}</strong>
                   </div>
 
                   <div className="quote-market-route">

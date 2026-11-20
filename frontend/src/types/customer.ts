@@ -73,6 +73,11 @@ export interface TransportRequestQuote {
   driver?: TransportRequestQuoteDriver;
 }
 
+export interface TransportRequestQuoteWithFinancials extends TransportRequestQuote {
+  carGoFee: number;
+  bookingAmount: number;
+}
+
 export interface Trip {
   id: string;
   transportRequestId: string;
@@ -115,6 +120,10 @@ export interface TransportRequestDetailResponse {
 
 export interface TransportRequestQuoteResponse {
   data: TransportRequestQuote[];
+}
+
+export interface TransportRequestQuoteListResponse {
+  data: TransportRequestQuoteWithFinancials[];
 }
 
 export interface TripQueryResponse {

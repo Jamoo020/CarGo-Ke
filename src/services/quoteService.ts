@@ -207,9 +207,18 @@ export async function listQuotesForTransportRequest(
     throw new AppError("Transport request not found", 404);
   }
 
+  const withQuoteFinancials = <T extends { amount: number; fuelBudget?: number | null }>(quote: T) => {
+    const financials = calculateTripFinancials(quote.amount, quote.fuelBudget ?? 0);
+    return {
+      ...quote,
+      carGoFee: financials.carGoFee,
+      bookingAmount: financials.bookingAmount,
+    };
+  };
+
   if (currentUser.role === UserRole.DRIVER) {
     const driver = await getDriverForCurrentUser(currentUser);
-    return prisma.driverQuote.findMany({
+    const quotes = await prisma.driverQuote.findMany({
       where: {
         transportRequestId,
         driverId: driver.id,
@@ -224,11 +233,12 @@ export async function listQuotesForTransportRequest(
         },
       },
     });
+    return quotes.map(withQuoteFinancials);
   }
 
   await verifyRequestOwnershipForCustomerOrRepresentative(transportRequestId, currentUser);
 
-  return prisma.driverQuote.findMany({
+  const quotes = await prisma.driverQuote.findMany({
     where: { transportRequestId },
     include: {
       driver: {
@@ -240,6 +250,7 @@ export async function listQuotesForTransportRequest(
       },
     },
   });
+  return quotes.map(withQuoteFinancials);
 }
 
 export async function getQuoteById(quoteId: string, currentUser: CurrentUser) {
