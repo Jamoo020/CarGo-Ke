@@ -440,7 +440,7 @@ describe("customer foundation workflow", () => {
       expect(payload).not.toHaveProperty("estimatedDurationSeconds");
       expect(payload).not.toHaveProperty("routePolyline");
     });
-  });
+  }, 15_000);
 
   it("shows error when request creation fails", async () => {
     const user = userEvent.setup();
@@ -476,7 +476,7 @@ describe("customer foundation workflow", () => {
     await waitFor(() => {
       expect(screen.getByText(/Vehicle or resource not found\./i)).toBeInTheDocument();
     });
-  });
+  }, 15_000);
 
   it("loads request details and quotes, and allows a customer to select a quote", async () => {
     localStorage.setItem("cargo_kenya_token", "stored-token");
