@@ -5,6 +5,11 @@ import { DriverVerificationStatus, UserRole } from "@prisma/client";
 import { config } from "../config";
 import { AppError } from "../errors/AppError";
 import { validateRegistrationInput } from "../authValidation";
+import {
+  AuthAuditRequestContext,
+  createAuthAuditEvent,
+  logAuthAuditEventBestEffort,
+} from "./authAuditService";
 
 const SALT_ROUNDS = 12;
 
@@ -34,6 +39,7 @@ export async function registerUser(
   password: string,
   fullName: string | undefined,
   role: PublicRegistrationRole,
+  requestContext?: AuthAuditRequestContext,
 ) {
   if (!isPublicRegistrationRole(role)) {
     throw new AppError("Invalid role for public registration", 400);
@@ -42,6 +48,13 @@ export async function registerUser(
   const validatedInput = validateRegistrationInput(email, password, fullName);
   const existing = await prisma.user.findUnique({ where: { email: validatedInput.email } });
   if (existing) {
+    logAuthAuditEventBestEffort({
+      action: "REGISTRATION_FAILED",
+      actorId: null,
+      emailAttempted: validatedInput.email,
+      reason: "EMAIL_ALREADY_IN_USE",
+      requestContext,
+    });
     throw new Error("Email already in use");
   }
 
@@ -66,6 +79,14 @@ export async function registerUser(
         },
       });
     }
+
+    await createAuthAuditEvent({
+      action: "REGISTRATION_SUCCESS",
+      actorId: createdUser.id,
+      emailAttempted: validatedInput.email,
+      requestContext,
+      tx,
+    });
 
     return createdUser;
   });

@@ -9,6 +9,17 @@ import { findUserByEmail, findUserById, sanitizeUser } from "../services/userSer
 import { AppError } from "../errors/AppError";
 import { AuthRequest } from "../middleware/authMiddleware";
 import { validateLoginInput } from "../authValidation";
+import {
+  AuthAuditRequestContext,
+  logAuthAuditEventBestEffort,
+} from "../services/authAuditService";
+
+function getAuthAuditContext(req: Request): AuthAuditRequestContext {
+  return {
+    ipAddress: req.ip ?? null,
+    userAgent: req.get("user-agent")?.slice(0, 512) ?? null,
+  };
+}
 
 export async function register(req: Request, res: Response, next: NextFunction) {
   try {
@@ -22,7 +33,7 @@ export async function register(req: Request, res: Response, next: NextFunction) 
       throw new AppError("Invalid role for public registration", 400);
     }
 
-    const user = await registerUser(email, password, fullName, role);
+    const user = await registerUser(email, password, fullName, role, getAuthAuditContext(req));
     res.status(201).json({ data: sanitizeUser(user) });
   } catch (error) {
     if (error instanceof Error && error.message === "Email already in use") {
@@ -40,17 +51,38 @@ export async function login(req: Request, res: Response, next: NextFunction) {
     }
 
     const validatedInput = validateLoginInput(email, password);
+    const requestContext = getAuthAuditContext(req);
     const user = await findUserByEmail(validatedInput.email);
     if (!user) {
+      logAuthAuditEventBestEffort({
+        action: "LOGIN_FAILED",
+        actorId: null,
+        emailAttempted: validatedInput.email,
+        reason: "INVALID_CREDENTIALS",
+        requestContext,
+      });
       throw new AppError("Invalid credentials", 401);
     }
 
     const valid = await comparePassword(validatedInput.password, user.passwordHash);
     if (!valid) {
+      logAuthAuditEventBestEffort({
+        action: "LOGIN_FAILED",
+        actorId: null,
+        emailAttempted: validatedInput.email,
+        reason: "INVALID_CREDENTIALS",
+        requestContext,
+      });
       throw new AppError("Invalid credentials", 401);
     }
 
     const token = createJwtToken({ userId: user.id, role: user.role });
+    logAuthAuditEventBestEffort({
+      action: "LOGIN_SUCCESS",
+      actorId: user.id,
+      emailAttempted: validatedInput.email,
+      requestContext,
+    });
     res.status(200).json({ data: { token, user: sanitizeUser(user) } });
   } catch (error) {
     next(error);

@@ -1,8 +1,8 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 
-export interface CreateAdminAuditParams {
-  actorId: string;
+export interface CreateAuditLogParams {
+  actorId: string | null;
   entity: string;
   entityId: string;
   action: string;
@@ -15,7 +15,11 @@ export interface CreateAdminAuditParams {
   tx?: Prisma.TransactionClient;
 }
 
-export async function createAdminAuditLog(params: CreateAdminAuditParams) {
+export interface CreateAdminAuditParams extends Omit<CreateAuditLogParams, "actorId"> {
+  actorId: string;
+}
+
+export async function createAuditLog(params: CreateAuditLogParams) {
   const client = params.tx ?? prisma;
   return client.auditLog.create({
     data: {
@@ -31,4 +35,8 @@ export async function createAdminAuditLog(params: CreateAdminAuditParams) {
       metadata: params.metadata ? (params.metadata as any) : null,
     },
   });
+}
+
+export async function createAdminAuditLog(params: CreateAdminAuditParams) {
+  return createAuditLog(params);
 }
