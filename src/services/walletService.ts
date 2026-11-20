@@ -2,6 +2,7 @@ import { Prisma, PaymentStatus, TripStatus, UserRole, WalletTransactionType } fr
 import { prisma } from "../db";
 import { AppError } from "../errors/AppError";
 import { getDriverForCurrentUser as getDriverForCurrentUserFromAuth, verifyTripParticipation } from "./authorizationService";
+import { calculateDriverRelease, fromCents, toCents } from "../lib/money";
 
 export interface CurrentUser {
   userId: string;
@@ -194,11 +195,10 @@ async function releaseDriverFundsTx(
     );
   }
 
-  const toMinorUnits = (value: number) => Math.round((value + Number.EPSILON) * 100);
-  const fromMinorUnits = (value: number) => value / 100;
-  const driverFeeMinorUnits = toMinorUnits(tripWallet.driverFee);
-  const firstReleaseMinorUnits = Math.round(driverFeeMinorUnits * 0.3);
-  const firstReleaseAlreadyApplied = toMinorUnits(tripWallet.driverCompensationReleased);
+  const driverRelease = calculateDriverRelease(tripWallet.driverFee);
+  const driverFeeMinorUnits = toCents(tripWallet.driverFee);
+  const firstReleaseMinorUnits = driverRelease.firstReleaseCents;
+  const firstReleaseAlreadyApplied = toCents(tripWallet.driverCompensationReleased);
   const releaseType =
     currentTrip.status === TripStatus.TRIP_ACTIVE
       ? WalletTransactionType.DRIVER_FIRST_RELEASE
@@ -239,29 +239,29 @@ async function releaseDriverFundsTx(
   }
 
   const releaseMinorUnits = currentTrip.status === TripStatus.TRIP_ACTIVE
-    ? firstReleaseMinorUnits
-    : driverFeeMinorUnits - firstReleaseMinorUnits;
-  const cappedRelease = fromMinorUnits(releaseMinorUnits);
+    ? driverRelease.firstReleaseCents
+    : driverRelease.finalReleaseCents;
+  const cappedRelease = fromCents(releaseMinorUnits);
 
   if (cappedRelease <= 0) {
     throw new AppError("No eligible driver funds to release", 400);
   }
 
-  if (toMinorUnits(tripWallet.driverCompensationRemaining) !== driverFeeMinorUnits - firstReleaseAlreadyApplied) {
+  if (toCents(tripWallet.driverCompensationRemaining) !== driverFeeMinorUnits - firstReleaseAlreadyApplied) {
     throw new AppError("Trip wallet compensation balance is inconsistent; reconcile before releasing funds", 409);
   }
 
   const payment = await tx.payment.findUnique({ where: { tripId: currentTrip.id } });
-  const reconciledBookingAmount = toMinorUnits(tripWallet.driverFee)
-    + toMinorUnits(tripWallet.fuelBudget)
-    + toMinorUnits(tripWallet.carGoFee);
+  const reconciledBookingAmount = toCents(tripWallet.driverFee)
+    + toCents(tripWallet.fuelBudget)
+    + toCents(tripWallet.carGoFee);
   if (
     !payment ||
     payment.status !== PaymentStatus.CONFIRMED ||
-    toMinorUnits(tripWallet.driverFee) !== toMinorUnits(currentTrip.driverFee) ||
-    toMinorUnits(payment.amount) !== toMinorUnits(tripWallet.customerPaymentAmount) ||
-    toMinorUnits(payment.amount) !== toMinorUnits(currentTrip.bookingAmount) ||
-    toMinorUnits(payment.amount) !== reconciledBookingAmount
+    toCents(tripWallet.driverFee) !== toCents(currentTrip.driverFee) ||
+    toCents(payment.amount) !== toCents(tripWallet.customerPaymentAmount) ||
+    toCents(payment.amount) !== toCents(currentTrip.bookingAmount) ||
+    toCents(payment.amount) !== reconciledBookingAmount
   ) {
     throw new AppError("Customer payment is not fully confirmed for this trip", 400);
   }
@@ -304,8 +304,8 @@ async function releaseDriverFundsTx(
   }
 
   const previousReleased = tripWallet.driverCompensationReleased;
-  const nextReleased = fromMinorUnits(firstReleaseAlreadyApplied + releaseMinorUnits);
-  const nextRemaining = fromMinorUnits(driverFeeMinorUnits - firstReleaseAlreadyApplied - releaseMinorUnits);
+  const nextReleased = fromCents(firstReleaseAlreadyApplied + releaseMinorUnits);
+  const nextRemaining = fromCents(driverFeeMinorUnits - firstReleaseAlreadyApplied - releaseMinorUnits);
 
   const walletUpdate = await tx.tripWallet.updateMany({
     where: { id: tripWallet.id, driverCompensationReleased: previousReleased },

@@ -1,4 +1,4 @@
-import { Prisma, UserRole, DisputeStatus, DisputeResolutionType } from "@prisma/client";
+import { Prisma, UserRole, DisputeStatus, DisputeResolutionType, RefundStatus } from "@prisma/client";
 import { prisma } from "../db";
 import { AppError } from "../errors/AppError";
 import { CurrentUser, verifyTripParticipation } from "./authorizationService";
@@ -180,7 +180,10 @@ export async function updateDisputeTx(
       let refundAmount: number | undefined = data.resolutionAmount as number | undefined;
 
       // Fetch payment and associated refunds
-      const payment = await tx.payment.findUnique({ where: { tripId: dispute.tripId }, include: { refunds: true } });
+      const payment = await tx.payment.findUnique({
+        where: { tripId: dispute.tripId },
+        include: { refunds: { where: { status: { not: RefundStatus.FAILED } } } },
+      });
       if (!payment) {
         throw new AppError("Payment not found for this trip", 404);
       }

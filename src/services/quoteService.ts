@@ -1,6 +1,7 @@
 import { prisma } from "../db";
 import { AppError } from "../errors/AppError";
 import { TripStatus, UserRole } from "@prisma/client";
+import { calculateCarGoFee, calculateDriverRelease, fromCents, toCents } from "../lib/money";
 
 const ACTIVE_REPRESENTATIVE_STATUS = "ACTIVE";
 const DRIVER_VERIFIED_STATUS = true;
@@ -20,32 +21,32 @@ export function roundCurrency(value: number) {
 }
 
 export function calculateTripFinancials(driverFee: number, fuelBudget: number = 0) {
-  const toMinorUnits = (value: number) => Math.round((value + Number.EPSILON) * 100);
-  const safeDriverFee = toMinorUnits(Number.isFinite(driverFee) ? Math.max(0, driverFee) : 0);
-  const safeFuelBudget = toMinorUnits(Number.isFinite(fuelBudget) ? Math.max(0, fuelBudget) : 0);
-  const subtotal = safeDriverFee + safeFuelBudget;
-  const carGoFee = Math.round(subtotal * 0.07);
-  const bookingAmount = subtotal + carGoFee;
+  const normalizedDriverFee = Number.isFinite(driverFee) ? Math.max(0, driverFee) : 0;
+  const normalizedFuelBudget = Number.isFinite(fuelBudget) ? Math.max(0, fuelBudget) : 0;
+  const safeDriverFee = toCents(normalizedDriverFee);
+  const safeFuelBudget = toCents(normalizedFuelBudget);
+  const { subtotalCents, carGoFeeCents, bookingAmountCents } = calculateCarGoFee(
+    normalizedDriverFee,
+    normalizedFuelBudget,
+  );
 
   return {
-    driverFee: safeDriverFee / 100,
-    fuelBudget: safeFuelBudget / 100,
-    carGoFee: carGoFee / 100,
-    subtotal: subtotal / 100,
-    bookingAmount: bookingAmount / 100,
-    totalDriverEntitlement: safeDriverFee / 100,
+    driverFee: fromCents(safeDriverFee),
+    fuelBudget: fromCents(safeFuelBudget),
+    carGoFee: fromCents(carGoFeeCents),
+    subtotal: fromCents(subtotalCents),
+    bookingAmount: fromCents(bookingAmountCents),
+    totalDriverEntitlement: fromCents(safeDriverFee),
   };
 }
 
 export function calculateDriverReleasePlan(driverFee: number, fuelBudget: number = 0) {
   const financials = calculateTripFinancials(driverFee, fuelBudget);
-  const driverFeeMinorUnits = Math.round(financials.driverFee * 100);
-  const firstReleaseMinorUnits = Math.round(driverFeeMinorUnits * 0.3);
-  const finalReleaseMinorUnits = driverFeeMinorUnits - firstReleaseMinorUnits;
-  const firstRelease = firstReleaseMinorUnits / 100;
-  const finalRelease = finalReleaseMinorUnits / 100;
+  const release = calculateDriverRelease(financials.driverFee);
+  const firstRelease = fromCents(release.firstReleaseCents);
+  const finalRelease = fromCents(release.finalReleaseCents);
   const totalDriverEntitlement = financials.totalDriverEntitlement;
-  const totalRelease = (firstReleaseMinorUnits + finalReleaseMinorUnits) / 100;
+  const totalRelease = fromCents(release.firstReleaseCents + release.finalReleaseCents);
 
   return {
     firstRelease,
