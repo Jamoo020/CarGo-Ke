@@ -147,7 +147,12 @@ describe("inspection photo access", () => {
 
   afterEach(async () => {
     await Promise.all(cleanupOperations);
-    await fs.promises.rm(testUploadTempDirectory, { recursive: true, force: true });
+    await fs.promises.rm(testUploadTempDirectory, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 100,
+    });
   });
 
   it("detects JPEG, PNG, and WebP magic bytes and returns their MIME types", async () => {
