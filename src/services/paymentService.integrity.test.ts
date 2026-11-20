@@ -40,6 +40,8 @@ type TestPayment = {
     transportRequestId: string;
     status: TripStatus;
     bookingAmount: number;
+    driverFee: number;
+    fuelBudget: number;
   };
 };
 
@@ -74,6 +76,8 @@ function createPendingAttempt(
       transportRequestId: "request-1",
       status: TripStatus.PAYMENT_PENDING,
       bookingAmount: 1250,
+      driverFee: 1000,
+      fuelBudget: 200,
       ...tripOverrides,
     },
   };
@@ -136,6 +140,7 @@ function setupCallbackTransaction(attempt = createPendingAttempt()) {
       }),
     },
     transportRequest: { update: jest.fn().mockResolvedValue({}) },
+    ledgerEntry: { create: jest.fn().mockResolvedValue({}) },
   };
   (mockedPrisma.$transaction as jest.Mock).mockImplementation(
     async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),

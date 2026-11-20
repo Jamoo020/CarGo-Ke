@@ -1,5 +1,7 @@
 import {
   CancellationStatus,
+  LedgerDirection,
+  LedgerEventType,
   PaymentStatus,
   TripStatus,
   UserRole,
@@ -80,7 +82,8 @@ function createCancellationHarness(
     driverWallet: {
       upsert: jest.fn().mockResolvedValue({ id: "driver-wallet-1" }),
     },
-    walletTransaction: { create: jest.fn().mockResolvedValue({}) },
+    walletTransaction: { create: jest.fn().mockResolvedValue({ id: "wallet-tx-cancel" }) },
+    ledgerEntry: { create: jest.fn().mockResolvedValue({}) },
   };
 
   return { trip, cancellation, tx };
@@ -198,6 +201,15 @@ describe("cancellation requests and decisions", () => {
         type: WalletTransactionType.DRIVER_ADJUSTMENT,
         amount: 450.17,
         idempotencyKey: "cancellation-driver-compensation:cancellation-1",
+      }),
+    });
+    expect(harness.tx.ledgerEntry.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        eventType: LedgerEventType.DRIVER_CANCELLATION_COMP,
+        amountCents: 45017,
+        direction: LedgerDirection.OUTFLOW,
+        referenceId: "wallet-tx-cancel",
+        idempotencyKey: "wallet-transaction:wallet-tx-cancel",
       }),
     });
   });

@@ -2,8 +2,15 @@ import { Prisma } from "@prisma/client";
 import crypto from "crypto";
 import { prisma } from "../db";
 import { AppError } from "../errors/AppError";
-import { PaymentStatus, RefundStatus, UserRole } from "@prisma/client";
+import {
+  LedgerDirection,
+  LedgerEventType,
+  PaymentStatus,
+  RefundStatus,
+  UserRole,
+} from "@prisma/client";
 import { CurrentUser, verifyTripParticipation } from "./authorizationService";
+import { toCents } from "../lib/money";
 
 export interface RefundPayload {
   amount: number;
@@ -103,6 +110,18 @@ export async function createRefundTx(
       status: RefundStatus.PENDING,
       reason,
       requestKey,
+    },
+  });
+
+  await tx.ledgerEntry.create({
+    data: {
+      tripId,
+      eventType: LedgerEventType.REFUND_ISSUED,
+      amountCents: toCents(refund.amount),
+      direction: LedgerDirection.OUTFLOW,
+      description: reason,
+      referenceId: refund.id,
+      idempotencyKey: `refund-issued:${refund.id}`,
     },
   });
 

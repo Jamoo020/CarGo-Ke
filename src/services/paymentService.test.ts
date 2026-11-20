@@ -1,4 +1,11 @@
-import { PaymentAttemptStatus, PaymentStatus, TripStatus, UserRole } from "@prisma/client";
+import {
+  LedgerDirection,
+  LedgerEventType,
+  PaymentAttemptStatus,
+  PaymentStatus,
+  TripStatus,
+  UserRole,
+} from "@prisma/client";
 import { prisma } from "../db";
 import {
   createTripPayment,
@@ -24,6 +31,10 @@ jest.mock("../db", () => ({
     customerRepresentative: { findFirst: jest.fn() },
     $transaction: jest.fn(),
   },
+}));
+
+jest.mock("./walletService", () => ({
+  initializeTripWalletTx: jest.fn().mockResolvedValue({ id: "trip-wallet-1" }),
 }));
 
 const customer = { userId: "user-1", role: UserRole.CUSTOMER };
@@ -240,5 +251,79 @@ describe("payment callbacks during cancellation review", () => {
     });
     expect(tx.paymentAttempt.updateMany).not.toHaveBeenCalled();
     expect(tx.trip.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("writes payment-received and CarGo-fee ledger entries on confirmation", async () => {
+    const paymentTrip = {
+      id: "trip-1",
+      transportRequestId: "request-1",
+      customerId: "user-1",
+      status: TripStatus.PAYMENT_PENDING,
+      bookingAmount: 1819.8,
+      driverFee: 1500.5,
+      fuelBudget: 200.25,
+    };
+    const attempt = {
+      id: "attempt-1",
+      tripId: paymentTrip.id,
+      paymentId: "payment-1",
+      amount: 1819.8,
+      status: PaymentAttemptStatus.PENDING,
+      providerReference: "provider-ref-1",
+      payment: {
+        id: "payment-1",
+        tripId: paymentTrip.id,
+        amount: 1819.8,
+        status: PaymentStatus.PENDING,
+        providerReference: "provider-ref-1",
+        providerCallbackReference: null,
+        trip: paymentTrip,
+      },
+    };
+    const tx = {
+      cancellation: { findUnique: jest.fn().mockResolvedValue(null) },
+      paymentAttempt: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      payment: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUnique: jest.fn().mockResolvedValue({
+          ...attempt.payment,
+          status: PaymentStatus.CONFIRMED,
+          trip: { ...paymentTrip, status: TripStatus.BOOKED },
+        }),
+      },
+      trip: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      transportRequest: { update: jest.fn().mockResolvedValue({}) },
+      ledgerEntry: { create: jest.fn().mockResolvedValue({}) },
+    };
+    (prisma.paymentAttempt.findUnique as jest.Mock).mockResolvedValue(attempt);
+    (prisma.$transaction as jest.Mock).mockImplementation((callback) => callback(tx));
+
+    await processProviderPaymentCallback({
+      providerReference: "provider-ref-1",
+      amount: 1819.8,
+      currency: config.paymentProviderCurrency,
+      status: "paid",
+    });
+
+    expect(tx.ledgerEntry.create).toHaveBeenNthCalledWith(1, {
+      data: expect.objectContaining({
+        tripId: "trip-1",
+        eventType: LedgerEventType.PAYMENT_RECEIVED,
+        amountCents: 181980,
+        direction: LedgerDirection.INFLOW,
+        referenceId: "payment-1",
+        idempotencyKey: "payment:payment-1:received",
+      }),
+    });
+    expect(tx.ledgerEntry.create).toHaveBeenNthCalledWith(2, {
+      data: expect.objectContaining({
+        tripId: "trip-1",
+        eventType: LedgerEventType.CARGO_FEE_COLLECTED,
+        amountCents: 11905,
+        direction: LedgerDirection.OUTFLOW,
+        referenceId: "payment-1",
+        idempotencyKey: "payment:payment-1:cargo-fee",
+      }),
+    });
   });
 });

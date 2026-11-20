@@ -48,6 +48,7 @@ function createRefundHarness(existingRefund: object | null = null, createError?:
       }),
       update: jest.fn(),
     },
+    ledgerEntry: { create: jest.fn().mockResolvedValue({ id: "ledger-entry-1" }) },
     walletTransaction: { create: jest.fn() },
     trip: { update: jest.fn() },
   };
@@ -86,6 +87,15 @@ describe("refund request tracking without a provider integration", () => {
     expect(harness.tripWallet.refundAmount).toBe(250);
     expect(harness.tx.refund.update).not.toHaveBeenCalled();
     expect(harness.tx.walletTransaction.create).not.toHaveBeenCalled();
+    expect(harness.tx.ledgerEntry.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        eventType: "REFUND_ISSUED",
+        amountCents: 25000,
+        direction: "OUTFLOW",
+        referenceId: "refund-1",
+        idempotencyKey: "refund-issued:refund-1",
+      }),
+    });
     expect(harness.tx.trip.update).not.toHaveBeenCalled();
   });
 
@@ -99,6 +109,7 @@ describe("refund request tracking without a provider integration", () => {
     expect(retry).toBe(first);
     expect(harness.tx.tripWallet.updateMany).toHaveBeenCalledTimes(1);
     expect(harness.tx.refund.create).toHaveBeenCalledTimes(1);
+    expect(harness.tx.ledgerEntry.create).toHaveBeenCalledTimes(1);
   });
 
   it("does not complete or record a refund when refund persistence fails", async () => {
@@ -111,6 +122,7 @@ describe("refund request tracking without a provider integration", () => {
     expect(harness.tripWallet.refundAmount).toBe(0);
     expect(harness.tx.refund.update).not.toHaveBeenCalled();
     expect(harness.tx.walletTransaction.create).not.toHaveBeenCalled();
+    expect(harness.tx.ledgerEntry.create).not.toHaveBeenCalled();
     expect(harness.tx.trip.update).not.toHaveBeenCalled();
   });
 

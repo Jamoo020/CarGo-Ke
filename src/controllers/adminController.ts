@@ -8,6 +8,7 @@ import {
   getPaymentAdmin,
   getPlatformSettingAdmin,
   getTripAdmin,
+  getTripLedgerAdmin,
   getUserAdmin,
   listAuditLogsAdmin,
   listDriversAdmin,
@@ -166,6 +167,16 @@ export async function listPaymentsController(req: AuthRequest, res: Response, ne
       req.user,
     );
     res.status(200).json({ data: payments });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getTripLedgerController(req: AuthRequest, res: Response, next: NextFunction) {
+  try {
+    if (!req.user) throw new AppError("Unauthorized", 401);
+    const ledgerEntries = await getTripLedgerAdmin(req.params.tripId, req.user);
+    res.status(200).json({ data: ledgerEntries });
   } catch (error) {
     next(error);
   }

@@ -139,6 +139,20 @@ enum WalletTransactionType {
   ADJUSTMENT
 }
 
+enum LedgerEventType {
+  PAYMENT_RECEIVED
+  CARGO_FEE_COLLECTED
+  DRIVER_RELEASE_FIRST
+  DRIVER_RELEASE_FINAL
+  DRIVER_CANCELLATION_COMP
+  REFUND_ISSUED
+}
+
+enum LedgerDirection {
+  INFLOW
+  OUTFLOW
+}
+
 model CustomerRepresentative {
   id               String    @id @default(uuid())
   customer         User      @relation("CustomerLinks", fields: [customerId], references: [id])
@@ -265,6 +279,7 @@ model Trip {
   dispute                    Dispute?
   refunds                    Refund[]         @relation("TripRefunds")
   cancellations              Cancellation[]   @relation("TripCancellation")
+  ledgerEntries              LedgerEntry[]
   inspections                Inspection[]
   gpsLocations               GpsLocation[]
   milestones                 TripMilestone[]
@@ -409,6 +424,21 @@ model WalletTransaction {
   @@index([driverWalletId])
   @@index([paymentId])
   @@index([refundId])
+}
+
+model LedgerEntry {
+  id             String           @id @default(uuid())
+  trip           Trip             @relation(fields: [tripId], references: [id])
+  tripId         String
+  eventType      LedgerEventType
+  amountCents    Int
+  direction      LedgerDirection
+  description    String
+  referenceId    String?
+  createdAt      DateTime         @default(now())
+  idempotencyKey String           @unique
+
+  @@index([tripId, createdAt])
 }
 
 model Payment {

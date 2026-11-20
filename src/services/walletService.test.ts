@@ -64,7 +64,7 @@ function setupReleaseHarness(options: {
         { driverAmountReleased: wallet.driverAmountReleased, driverAmountRemaining: wallet.driverAmountRemaining },
       ]),
     );
-  let ledgerCreates = 0;
+  let ledgerEntryCreates = 0;
 
   const tx = {
     trip: {
@@ -123,9 +123,14 @@ function setupReleaseHarness(options: {
     },
     walletTransaction: {
       create: jest.fn(async ({ data }: { data: { amount: number; type: WalletTransactionType } }) => {
-        ledgerCreates += 1;
+        return { id: `wallet-transaction-${data.type}`, ...data };
+      }),
+    },
+    ledgerEntry: {
+      create: jest.fn(async ({ data }: { data: Record<string, unknown> }) => {
+        ledgerEntryCreates += 1;
         if (options.ledgerFailure) throw new Error("ledger write failed");
-        return { ...data };
+        return { id: `ledger-entry-${ledgerEntryCreates}`, ...data };
       }),
     },
     payment: {
@@ -168,7 +173,7 @@ function setupReleaseHarness(options: {
     status: statuses[tripId],
   }));
 
-  return { tx, wallets, driverBalances, tripCounters, getLedgerCount: () => ledgerCreates };
+  return { tx, wallets, driverBalances, tripCounters, getLedgerCount: () => ledgerEntryCreates };
 }
 
 describe("transaction-safe driver fund releases", () => {
@@ -186,6 +191,14 @@ describe("transaction-safe driver fund releases", () => {
         amount: 30,
         idempotencyKey: "driver-release:trip-1:DRIVER_FIRST_RELEASE",
         note: "First driver-fee installment: 30% of driver fee",
+      }),
+    });
+    expect(initial.tx.ledgerEntry.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        eventType: "DRIVER_RELEASE_FIRST",
+        amountCents: 3000,
+        direction: "OUTFLOW",
+        referenceId: "wallet-transaction-DRIVER_FIRST_RELEASE",
       }),
     });
     expect(initial.tx.driverWallet.update).toHaveBeenCalledWith({
@@ -221,6 +234,14 @@ describe("transaction-safe driver fund releases", () => {
       data: expect.objectContaining({
         amount: 70,
         idempotencyKey: "driver-release:trip-1:DRIVER_FINAL_RELEASE",
+      }),
+    });
+    expect(final.tx.ledgerEntry.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        eventType: "DRIVER_RELEASE_FINAL",
+        amountCents: 7000,
+        direction: "OUTFLOW",
+        referenceId: "wallet-transaction-DRIVER_FINAL_RELEASE",
       }),
     });
   });

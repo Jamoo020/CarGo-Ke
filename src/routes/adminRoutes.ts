@@ -11,6 +11,7 @@ import {
   getPaymentController,
   getSettingController,
   getTripController,
+  getTripLedgerController,
   getUserController,
   listAuditLogsController,
   listDriversController,
@@ -43,6 +44,11 @@ router.patch("/drivers/:driverId/reactivate", requireAdminCapability(ADMIN_CAPAB
 
 router.get("/trips", requireAdminCapability(ADMIN_CAPABILITIES.TRIP_OVERSIGHT), listTripsController);
 router.get("/trips/:tripId", requireAdminCapability(ADMIN_CAPABILITIES.TRIP_OVERSIGHT), getTripController);
+router.get(
+  "/trips/:tripId/ledger",
+  requireAdminCapability(ADMIN_CAPABILITIES.WALLET_OVERSIGHT),
+  getTripLedgerController,
+);
 router.post(
   "/trips/:tripId/cancellation-decision",
   requireAdminCapability(ADMIN_CAPABILITIES.TRIP_OVERSIGHT),

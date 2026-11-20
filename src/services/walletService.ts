@@ -1,4 +1,12 @@
-import { Prisma, PaymentStatus, TripStatus, UserRole, WalletTransactionType } from "@prisma/client";
+import {
+  LedgerDirection,
+  LedgerEventType,
+  Prisma,
+  PaymentStatus,
+  TripStatus,
+  UserRole,
+  WalletTransactionType,
+} from "@prisma/client";
 import { prisma } from "../db";
 import { AppError } from "../errors/AppError";
 import { getDriverForCurrentUser as getDriverForCurrentUserFromAuth, verifyTripParticipation } from "./authorizationService";
@@ -361,6 +369,20 @@ async function releaseDriverFundsTx(
       note: currentTrip.status === TripStatus.TRIP_ACTIVE
         ? "First driver-fee installment: 30% of driver fee"
         : "Final driver-fee installment: remaining 70% of driver fee",
+    },
+  });
+
+  await tx.ledgerEntry.create({
+    data: {
+      tripId: currentTrip.id,
+      eventType: currentTrip.status === TripStatus.TRIP_ACTIVE
+        ? LedgerEventType.DRIVER_RELEASE_FIRST
+        : LedgerEventType.DRIVER_RELEASE_FINAL,
+      amountCents: toCents(transaction.amount),
+      direction: LedgerDirection.OUTFLOW,
+      description: transaction.note ?? "Driver release",
+      referenceId: transaction.id,
+      idempotencyKey: `wallet-transaction:${transaction.id}`,
     },
   });
 

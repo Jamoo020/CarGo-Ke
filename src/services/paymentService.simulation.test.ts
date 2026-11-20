@@ -34,6 +34,8 @@ describe("explicit non-production payment simulation", () => {
       customerId: "customer-1",
       status: TripStatus.PAYMENT_PENDING,
       transportRequestId: "request-1",
+      driverFee: 1000,
+      fuelBudget: 200,
       transportRequest: {
         customerId: "customer-1",
         authorizedRepresentativeId: null,
@@ -42,6 +44,7 @@ describe("explicit non-production payment simulation", () => {
     const confirmedPayment = {
       id: "payment-1",
       tripId: "trip-1",
+      amount: 1250,
       status: PaymentStatus.CONFIRMED,
       providerReference: "attempt-ref-1",
       trip: { ...trip, status: TripStatus.BOOKED },
@@ -70,6 +73,7 @@ describe("explicit non-production payment simulation", () => {
       },
       trip: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       transportRequest: { update: jest.fn().mockResolvedValue({}) },
+      ledgerEntry: { create: jest.fn().mockResolvedValue({}) },
     };
     (prisma.paymentAttempt.findUnique as jest.Mock).mockResolvedValue(attempt);
     (prisma.trip.findUnique as jest.Mock).mockResolvedValue(trip);

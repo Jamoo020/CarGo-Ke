@@ -369,6 +369,26 @@ export async function getTripAdmin(tripId: string, currentUser?: AdminActor) {
   return trip;
 }
 
+export async function getTripLedgerAdmin(tripId: string, currentUser?: AdminActor) {
+  if (!currentUser) {
+    throw new AppError("Unauthorized", 401);
+  }
+  await assertAdminCapability(currentUser, ADMIN_CAPABILITIES.WALLET_OVERSIGHT);
+
+  const trip = await prisma.trip.findUnique({
+    where: { id: tripId },
+    select: { id: true },
+  });
+  if (!trip) {
+    throw new AppError("Trip not found", 404);
+  }
+
+  return prisma.ledgerEntry.findMany({
+    where: { tripId },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
+}
+
 export async function listPaymentsAdmin({ status, search }: { status?: string; search?: string } = {}, currentUser?: AdminActor) {
   if (!currentUser) {
     throw new AppError("Unauthorized", 401);

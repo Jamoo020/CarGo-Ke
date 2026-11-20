@@ -2,9 +2,17 @@ import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { AppError } from "../errors/AppError";
-import { TripStatus, UserRole, PaymentStatus, PaymentAttemptStatus } from "@prisma/client";
+import {
+  LedgerDirection,
+  LedgerEventType,
+  TripStatus,
+  UserRole,
+  PaymentStatus,
+  PaymentAttemptStatus,
+} from "@prisma/client";
 import { initializeTripWalletTx } from "./walletService";
 import { config } from "../config";
+import { calculateCarGoFee, toCents } from "../lib/money";
 
 export interface CurrentUser {
   userId: string;
@@ -201,6 +209,33 @@ async function finalizePaymentStatus(
     await tx.transportRequest.update({
       where: { id: payment.trip.transportRequestId },
       data: { status: TripStatus.BOOKED },
+    });
+
+    const cargoFee = calculateCarGoFee(
+      payment.trip.driverFee,
+      payment.trip.fuelBudget ?? 0,
+    );
+    await tx.ledgerEntry.create({
+      data: {
+        tripId: payment.tripId,
+        eventType: LedgerEventType.PAYMENT_RECEIVED,
+        amountCents: toCents(payment.amount),
+        direction: LedgerDirection.INFLOW,
+        description: "Customer booking payment received",
+        referenceId: payment.id,
+        idempotencyKey: `payment:${payment.id}:received`,
+      },
+    });
+    await tx.ledgerEntry.create({
+      data: {
+        tripId: payment.tripId,
+        eventType: LedgerEventType.CARGO_FEE_COLLECTED,
+        amountCents: cargoFee.carGoFeeCents,
+        direction: LedgerDirection.OUTFLOW,
+        description: "7% CarGo fee collected",
+        referenceId: payment.id,
+        idempotencyKey: `payment:${payment.id}:cargo-fee`,
+      },
     });
 
     await initializeTripWalletTx(tx, payment.id);

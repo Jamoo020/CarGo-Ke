@@ -1,5 +1,7 @@
 import {
   CancellationStatus,
+  LedgerDirection,
+  LedgerEventType,
   PaymentStatus,
   Prisma,
   TripStatus,
@@ -208,7 +210,7 @@ async function settleDriverWalletForCancellation(
       },
     });
 
-    await tx.walletTransaction.create({
+    const walletTransaction = await tx.walletTransaction.create({
       data: {
         tripWalletId: tripWallet.id,
         driverWalletId: driverWallet.id,
@@ -216,6 +218,17 @@ async function settleDriverWalletForCancellation(
         amount,
         idempotencyKey: `cancellation-driver-compensation:${cancellationId}`,
         note: "Cancellation compensation (30% of driver fee)",
+      },
+    });
+    await tx.ledgerEntry.create({
+      data: {
+        tripId: trip.id,
+        eventType: LedgerEventType.DRIVER_CANCELLATION_COMP,
+        amountCents: driverCompensationCents,
+        direction: LedgerDirection.OUTFLOW,
+        description: "Cancellation compensation (30% of driver fee)",
+        referenceId: walletTransaction.id,
+        idempotencyKey: `wallet-transaction:${walletTransaction.id}`,
       },
     });
   }
