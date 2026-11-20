@@ -23,6 +23,7 @@ model User {
   disputes                    Dispute[]                @relation("CustomerDisputes")
   raisedDisputes              Dispute[]                @relation("RaisedBy")
   cancellations               Cancellation[]           @relation("UserCancellation")
+  reviewedCancellations       Cancellation[]           @relation("CancellationReviewedBy")
   driverProfile               Driver?                  @relation("UserDriverProfile")
   driverProfileId             String?                  @unique
   authorizedTransportRequests TransportRequest[]       @relation("AuthorizedRepresentativeRequests")
@@ -82,6 +83,12 @@ enum PaymentAttemptStatus {
   PENDING
   SUCCESS
   FAILED
+}
+
+enum CancellationStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
 }
 
 enum RefundStatus {
@@ -257,7 +264,7 @@ model Trip {
   tripWallet                 TripWallet?
   dispute                    Dispute?
   refunds                    Refund[]         @relation("TripRefunds")
-  cancellation               Cancellation?    @relation("TripCancellation")
+  cancellations              Cancellation[]   @relation("TripCancellation")
   inspections                Inspection[]
   gpsLocations               GpsLocation[]
   milestones                 TripMilestone[]
@@ -457,18 +464,26 @@ model Refund {
 }
 
 model Cancellation {
-  id            String     @id @default(uuid())
-  trip          Trip       @relation("TripCancellation", fields: [tripId], references: [id])
-  tripId        String     @unique
-  initiatedBy   User       @relation("UserCancellation", fields: [initiatedById], references: [id])
-  initiatedById String
-  initiatorRole UserRole
-  reason        String
-  statusBefore  TripStatus
-  statusAfter   TripStatus @default(CANCELLED)
-  refundAmount  Float      @default(0)
-  createdAt     DateTime   @default(now())
-  updatedAt     DateTime   @updatedAt
+  id              String             @id @default(uuid())
+  trip            Trip               @relation("TripCancellation", fields: [tripId], references: [id])
+  tripId          String
+  pendingTripId   String?            @unique
+  initiatedBy     User               @relation("UserCancellation", fields: [initiatedById], references: [id])
+  initiatedById   String
+  initiatorRole   UserRole
+  reason          String
+  statusBefore    TripStatus
+  statusAfter     TripStatus         @default(CANCELLED)
+  status          CancellationStatus @default(REQUESTED)
+  refundAmount    Float              @default(0)
+  reviewedBy      User?              @relation("CancellationReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedById    String?
+  reviewedAt      DateTime?
+  decisionReason  String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  @@index([tripId, createdAt])
 }
 
 model Dispute {

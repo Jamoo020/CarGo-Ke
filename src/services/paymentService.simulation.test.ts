@@ -6,6 +6,7 @@ jest.mock("../db", () => ({
   prisma: {
     payment: { findUnique: jest.fn() },
     paymentAttempt: { findUnique: jest.fn() },
+    cancellation: { findUnique: jest.fn() },
     trip: { findUnique: jest.fn() },
     $transaction: jest.fn(),
   },
@@ -61,6 +62,7 @@ describe("explicit non-production payment simulation", () => {
       },
     };
     const tx = {
+      cancellation: { findUnique: jest.fn().mockResolvedValue(null) },
       paymentAttempt: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       payment: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),

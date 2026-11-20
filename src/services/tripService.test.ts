@@ -28,10 +28,13 @@ const mockedVerifyTrip = verifyTripParticipation as jest.Mock;
 const mockedRelease = releaseDriverFundsForTripStatus as jest.Mock;
 const admin = { userId: "admin-user", role: UserRole.ADMIN };
 
-function transactionHarness(initialStatus: TripStatus, conflict = false) {
+function transactionHarness(initialStatus: TripStatus, conflict = false, cancellationPending = false) {
   let currentStatus = initialStatus;
   let currentReleased = 0;
   const tx = {
+    cancellation: {
+      findUnique: jest.fn().mockResolvedValue(cancellationPending ? { id: "cancellation-1" } : null),
+    },
     trip: {
       updateMany: jest.fn(async ({ where, data }: { where: { id: string; status: TripStatus }; data: { status: TripStatus } }) => {
         if (conflict || where.status !== currentStatus) return { count: 0 };
@@ -96,6 +99,17 @@ describe("concurrent trip transitions", () => {
     ).rejects.toMatchObject({ statusCode: 409 });
 
     expect(harness.tx.transportRequest.update).not.toHaveBeenCalled();
+    expect(mockedRelease).not.toHaveBeenCalled();
+  });
+
+  it("blocks trip progression while a cancellation is pending admin review", async () => {
+    const harness = transactionHarness(TripStatus.TRIP_START_PENDING, false, true);
+
+    await expect(
+      transitionTripStatus("trip-1", "activateTrip", admin),
+    ).rejects.toMatchObject({ statusCode: 409 });
+
+    expect(harness.tx.trip.updateMany).not.toHaveBeenCalled();
     expect(mockedRelease).not.toHaveBeenCalled();
   });
 

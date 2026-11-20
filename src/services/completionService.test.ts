@@ -28,6 +28,7 @@ function setupCompletionHarness(options: {
   status?: TripStatus;
   paymentStatus?: PaymentStatus;
   disputeStatus?: DisputeStatus | null;
+  cancellationPending?: boolean;
   hasDeliveryInspection?: boolean;
   failRelease?: boolean;
   driverConfirmationId?: string | null;
@@ -45,6 +46,9 @@ function setupCompletionHarness(options: {
   };
 
   const tx = {
+    cancellation: {
+      findUnique: jest.fn(async () => options.cancellationPending ? { id: "cancellation-1" } : null),
+    },
     trip: {
       findUnique: jest.fn(async ({ include }: { include?: unknown } = {}) => ({
         ...state,
@@ -145,6 +149,7 @@ describe("independent trip completion confirmations", () => {
 
   it.each([
     ["cancelled", { status: TripStatus.CANCELLED }],
+    ["pending cancellation", { cancellationPending: true }],
     ["unpaid", { paymentStatus: PaymentStatus.PENDING }],
     ["active dispute", { disputeStatus: DisputeStatus.OPEN }],
     ["under-review dispute", { disputeStatus: DisputeStatus.UNDER_REVIEW }],

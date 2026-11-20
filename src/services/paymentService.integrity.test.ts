@@ -7,6 +7,7 @@ jest.mock("../db", () => ({
     trip: { updateMany: jest.fn() },
     payment: { updateMany: jest.fn() },
     paymentAttempt: { findUnique: jest.fn() },
+    cancellation: { findUnique: jest.fn() },
     transportRequest: { update: jest.fn() },
     $transaction: jest.fn(),
   },
@@ -95,6 +96,7 @@ function setupCallbackTransaction(attempt = createPendingAttempt()) {
   let currentAttemptStatus = attempt.status;
   let currentTripStatus = attempt.payment.trip.status;
   const tx = {
+    cancellation: { findUnique: jest.fn().mockResolvedValue(null) },
     paymentAttempt: {
       updateMany: jest.fn(async ({ where, data }: {
         where: { id: string; status: PaymentAttemptStatus };

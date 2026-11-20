@@ -1,6 +1,11 @@
 import { PaymentAttemptStatus, PaymentStatus, TripStatus, UserRole } from "@prisma/client";
 import { prisma } from "../db";
-import { createTripPayment, resolveMockPaymentStatus } from "./paymentService";
+import {
+  createTripPayment,
+  processProviderPaymentCallback,
+  resolveMockPaymentStatus,
+} from "./paymentService";
+import { config } from "../config";
 
 jest.mock("../db", () => ({
   prisma: {
@@ -12,7 +17,9 @@ jest.mock("../db", () => ({
     paymentAttempt: {
       create: jest.fn(),
       update: jest.fn(),
+      findUnique: jest.fn(),
     },
+    cancellation: { findUnique: jest.fn() },
     trip: { findUnique: jest.fn() },
     customerRepresentative: { findFirst: jest.fn() },
     $transaction: jest.fn(),
@@ -43,6 +50,7 @@ describe("createTripPayment", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (prisma.trip.findUnique as jest.Mock).mockResolvedValue(trip);
+    (prisma.cancellation.findUnique as jest.Mock).mockResolvedValue(null);
   });
 
   it("returns an existing pending payment and attempt", async () => {
@@ -95,6 +103,7 @@ describe("createTripPayment", () => {
     const updatedAttempt = { ...attempt, providerReference: expect.any(String) };
     (prisma.payment.findUnique as jest.Mock).mockResolvedValue(payment);
     const tx = {
+      cancellation: { findUnique: jest.fn().mockResolvedValue(null) },
       payment: { update: jest.fn().mockImplementation(({ data }) => ({ ...updatedPayment, ...data })) },
       paymentAttempt: { update: jest.fn().mockImplementation(({ data }) => ({ ...updatedAttempt, ...data })) },
     };
@@ -125,6 +134,7 @@ describe("createTripPayment", () => {
       attempts: [],
     };
     const tx = {
+      cancellation: { findUnique: jest.fn().mockResolvedValue(null) },
       payment: { update: jest.fn().mockImplementation(({ data }) => ({ ...failedPayment, ...data })) },
       paymentAttempt: { create: jest.fn().mockImplementation(({ data }) => ({ id: "attempt-2", ...data })) },
     };
@@ -156,6 +166,7 @@ describe("createTripPayment", () => {
       status: PaymentStatus.PENDING,
     };
     const tx = {
+      cancellation: { findUnique: jest.fn().mockResolvedValue(null) },
       payment: { create: jest.fn().mockImplementation(({ data }) => ({ ...createdPayment, ...data })) },
       paymentAttempt: { create: jest.fn().mockImplementation(({ data }) => ({ id: "attempt-1", ...data })) },
     };
@@ -171,5 +182,63 @@ describe("createTripPayment", () => {
     expect(tx.paymentAttempt.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ paymentId: "payment-1", tripId: "trip-1" }),
     });
+  });
+
+  it("does not create a payment attempt while a cancellation is pending", async () => {
+    (prisma.cancellation.findUnique as jest.Mock).mockResolvedValue({ id: "cancellation-1" });
+
+    await expect(createTripPayment("trip-1", customer)).rejects.toMatchObject({ statusCode: 409 });
+
+    expect(prisma.payment.findUnique).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe("payment callbacks during cancellation review", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("does not confirm payment or advance a trip while cancellation is pending", async () => {
+    const attempt = {
+      id: "attempt-1",
+      tripId: "trip-1",
+      paymentId: "payment-1",
+      amount: 1000,
+      status: PaymentAttemptStatus.PENDING,
+      providerReference: "provider-ref-1",
+      payment: {
+        id: "payment-1",
+        tripId: "trip-1",
+        amount: 1000,
+        status: PaymentStatus.PENDING,
+        providerReference: "provider-ref-1",
+        trip: { ...trip, status: TripStatus.PAYMENT_PENDING },
+      },
+    };
+    (prisma.paymentAttempt.findUnique as jest.Mock).mockResolvedValue(attempt);
+    const tx = {
+      cancellation: { findUnique: jest.fn().mockResolvedValue({ id: "cancellation-1" }) },
+      paymentAttempt: { updateMany: jest.fn() },
+      payment: { updateMany: jest.fn() },
+      trip: { updateMany: jest.fn() },
+      transportRequest: { update: jest.fn() },
+      tripWallet: { findUnique: jest.fn() },
+    };
+    (prisma.$transaction as jest.Mock).mockImplementation((callback) => callback(tx));
+
+    await expect(processProviderPaymentCallback({
+      providerReference: "provider-ref-1",
+      amount: 1000,
+      currency: config.paymentProviderCurrency,
+      status: "confirmed",
+    })).rejects.toMatchObject({ statusCode: 409 });
+
+    expect(tx.cancellation.findUnique).toHaveBeenCalledWith({
+      where: { pendingTripId: "trip-1" },
+      select: { id: true },
+    });
+    expect(tx.paymentAttempt.updateMany).not.toHaveBeenCalled();
+    expect(tx.trip.updateMany).not.toHaveBeenCalled();
   });
 });

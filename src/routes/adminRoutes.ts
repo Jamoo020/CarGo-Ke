@@ -2,6 +2,7 @@ import { Router } from "express";
 import { authenticate, authorize } from "../middleware/authMiddleware";
 import { requireAdminCapability } from "../middleware/adminMiddleware";
 import { ADMIN_CAPABILITIES } from "../services/adminService";
+import { decideTripCancellationController } from "../controllers/tripController";
 import {
   approveDriverController,
   adminUpdateDisputeController,
@@ -42,6 +43,11 @@ router.patch("/drivers/:driverId/reactivate", requireAdminCapability(ADMIN_CAPAB
 
 router.get("/trips", requireAdminCapability(ADMIN_CAPABILITIES.TRIP_OVERSIGHT), listTripsController);
 router.get("/trips/:tripId", requireAdminCapability(ADMIN_CAPABILITIES.TRIP_OVERSIGHT), getTripController);
+router.post(
+  "/trips/:tripId/cancellation-decision",
+  requireAdminCapability(ADMIN_CAPABILITIES.TRIP_OVERSIGHT),
+  decideTripCancellationController,
+);
 
 router.get("/payments", requireAdminCapability(ADMIN_CAPABILITIES.PAYMENT_OVERSIGHT), listPaymentsController);
 router.get("/payments/:paymentId", requireAdminCapability(ADMIN_CAPABILITIES.PAYMENT_OVERSIGHT), getPaymentController);

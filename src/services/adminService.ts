@@ -1,4 +1,11 @@
-import { AccountStatus, DriverVerificationStatus, Prisma, TripStatus, UserRole } from "@prisma/client";
+import {
+  AccountStatus,
+  CancellationStatus,
+  DriverVerificationStatus,
+  Prisma,
+  TripStatus,
+  UserRole,
+} from "@prisma/client";
 import { prisma } from "../db";
 import { AppError } from "../errors/AppError";
 import { createAdminAuditLog } from "./adminAuditService";
@@ -315,7 +322,16 @@ export async function listTripsAdmin({ status, search }: { status?: string; sear
 
   return prisma.trip.findMany({
     where,
-    include: { transportRequest: true, customer: true, driver: { include: { user: true } }, payment: true },
+    include: {
+      transportRequest: true,
+      customer: true,
+      driver: { include: { user: true } },
+      payment: true,
+      cancellations: {
+        where: { status: CancellationStatus.REQUESTED },
+        select: { id: true, status: true, reason: true, initiatorRole: true, createdAt: true },
+      },
+    },
     orderBy: { createdAt: "desc" },
   });
 }
@@ -334,6 +350,7 @@ export async function getTripAdmin(tripId: string, currentUser?: AdminActor) {
       driver: { include: { user: { select: { fullName: true } } } },
       payment: true,
       dispute: true,
+      cancellations: { orderBy: { createdAt: "desc" } },
       tripWallet: {
         select: {
           driverCompensationReleased: true,

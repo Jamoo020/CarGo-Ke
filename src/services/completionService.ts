@@ -48,6 +48,14 @@ export async function confirmTripCompletionTx(
   }
 
   const trip = await verifyTripParticipation(tripId, currentUser, tx);
+  const pendingCancellation = await tx.cancellation.findUnique({
+    where: { pendingTripId: tripId },
+    select: { id: true },
+  });
+  if (pendingCancellation) {
+    throw new AppError("Trip is pending cancellation review", 409);
+  }
+
   const confirmationField = getConfirmationField(currentUser.role);
   const alreadyConfirmedByCurrentUser = trip[confirmationField.confirmedById] === currentUser.userId;
 

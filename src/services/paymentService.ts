@@ -159,6 +159,14 @@ async function finalizePaymentStatus(
       throw new AppError("Trip is not awaiting payment confirmation", 400);
     }
 
+    const pendingCancellation = await tx.cancellation.findUnique({
+      where: { pendingTripId: payment.tripId },
+      select: { id: true },
+    });
+    if (pendingCancellation) {
+      throw new AppError("Trip is pending cancellation review", 409);
+    }
+
     const attemptUpdate = await tx.paymentAttempt.updateMany({
       where: { id: attempt.id, status: PaymentAttemptStatus.PENDING },
       data: {
@@ -278,6 +286,7 @@ export async function processProviderPaymentCallback(
   try {
     return await prisma.$transaction(async (tx) =>
       finalizePaymentStatus(tx, attempt, status, payload.providerCallbackReference, payload.failureReason),
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
   } catch (error) {
     if (
@@ -295,6 +304,13 @@ export async function createTripPayment(tripId: string, currentUser: CurrentUser
 
   if (trip.status !== TripStatus.PAYMENT_PENDING) {
     throw new AppError("Payment may only be created for trips awaiting payment", 400);
+  }
+  const pendingCancellation = await prisma.cancellation.findUnique({
+    where: { pendingTripId: tripId },
+    select: { id: true },
+  });
+  if (pendingCancellation) {
+    throw new AppError("Trip is pending cancellation review", 409);
   }
 
   const existingPayment = await prisma.payment.findUnique({
@@ -322,6 +338,13 @@ export async function createTripPayment(tripId: string, currentUser: CurrentUser
 
       const providerReference = randomUUID();
       return prisma.$transaction(async (tx) => {
+        const cancellation = await tx.cancellation.findUnique({
+          where: { pendingTripId: tripId },
+          select: { id: true },
+        });
+        if (cancellation) {
+          throw new AppError("Trip is pending cancellation review", 409);
+        }
         const [payment, attempt] = await Promise.all([
           tx.payment.update({
             where: { id: existingPayment.id },
@@ -333,11 +356,18 @@ export async function createTripPayment(tripId: string, currentUser: CurrentUser
           }),
         ]);
         return { payment, attempt };
-      });
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     }
 
     const providerReference = randomUUID();
     return prisma.$transaction(async (tx) => {
+      const cancellation = await tx.cancellation.findUnique({
+        where: { pendingTripId: tripId },
+        select: { id: true },
+      });
+      if (cancellation) {
+        throw new AppError("Trip is pending cancellation review", 409);
+      }
       const payment = await tx.payment.update({
         where: { id: existingPayment.id },
         data: {
@@ -357,7 +387,7 @@ export async function createTripPayment(tripId: string, currentUser: CurrentUser
         },
       });
       return { payment, attempt };
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
   const customerId = trip.customerId;
@@ -367,6 +397,13 @@ export async function createTripPayment(tripId: string, currentUser: CurrentUser
 
   const providerReference = randomUUID();
   return prisma.$transaction(async (tx) => {
+    const cancellation = await tx.cancellation.findUnique({
+      where: { pendingTripId: tripId },
+      select: { id: true },
+    });
+    if (cancellation) {
+      throw new AppError("Trip is pending cancellation review", 409);
+    }
     const payment = await tx.payment.create({
       data: {
         tripId,
@@ -386,7 +423,7 @@ export async function createTripPayment(tripId: string, currentUser: CurrentUser
       },
     });
     return { payment, attempt };
-  });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 }
 
 export async function confirmTripPayment(
@@ -413,9 +450,20 @@ export async function confirmTripPayment(
   await verifyCustomerOrRepresentativeForTrip(attempt.tripId, currentUser);
   const callbackReference = payload.providerCallbackReference ?? `mock_${randomUUID()}`;
 
-  return prisma.$transaction(async (tx) => {
-    return finalizePaymentStatus(tx, attempt, PaymentStatus.CONFIRMED, callbackReference);
-  });
+  try {
+    return await prisma.$transaction(
+      async (tx) => finalizePaymentStatus(tx, attempt, PaymentStatus.CONFIRMED, callbackReference),
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      (error.code === "P2002" || error.code === "P2034")
+    ) {
+      throw new AppError("Payment confirmation conflicted with another update; retry safely", 409);
+    }
+    throw error;
+  }
 }
 
 export async function getPayment(paymentId: string, currentUser: CurrentUser) {

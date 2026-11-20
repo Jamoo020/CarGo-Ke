@@ -182,16 +182,35 @@ export async function transitionTripStatus(
   if (action === "cancelTrip") {
     if (tx) {
       await cancelTripRequest(tripId, payload ?? {}, currentUser, tx);
-      return tx.trip.findUnique({ where: { id: tripId } });
+      const unchangedTrip = await tx.trip.findUnique({ where: { id: tripId } });
+      if (!unchangedTrip) throw new AppError("Trip not found", 404);
+      return unchangedTrip;
     }
 
-    return prisma.$transaction(async (transaction) => {
-      await cancelTripRequest(tripId, payload ?? {}, currentUser, transaction);
-      return transaction.trip.findUnique({ where: { id: tripId } });
-    });
+    try {
+      return await prisma.$transaction(async (transaction) => {
+        await cancelTripRequest(tripId, payload ?? {}, currentUser, transaction);
+        const unchangedTrip = await transaction.trip.findUnique({ where: { id: tripId } });
+        if (!unchangedTrip) throw new AppError("Trip not found", 404);
+        return unchangedTrip;
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    } catch (error) {
+      if (isConcurrentDatabaseWrite(error)) {
+        throw new AppError("A cancellation request or trip update changed concurrently; retry", 409);
+      }
+      throw error;
+    }
   }
 
   const executeTransition = async (executor: Prisma.TransactionClient) => {
+    const pendingCancellation = await executor.cancellation.findUnique({
+      where: { pendingTripId: tripId },
+      select: { id: true },
+    });
+    if (pendingCancellation) {
+      throw new AppError("Trip is pending cancellation review", 409);
+    }
+
     if (action === "completeTrip") {
       return confirmTripCompletionTx(executor, tripId, currentUser);
     }
@@ -286,7 +305,10 @@ export async function transitionTripStatus(
   }
 
   try {
-    return await prisma.$transaction(async (transaction) => executeTransition(transaction));
+    return await prisma.$transaction(
+      async (transaction) => executeTransition(transaction),
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
   } catch (error) {
     if (isConcurrentDatabaseWrite(error)) {
       throw new AppError("Trip or wallet state changed concurrently; retry the transition", 409);
