@@ -170,18 +170,12 @@ export function validateCreateDriverQuote(req: Request, res: Response, next: Nex
   next();
 }
 
-export function validateCreatePayment(req: Request, res: Response, next: NextFunction) {
-  const { providerReference } = req.body;
-
-  if (providerReference !== undefined && typeof providerReference !== "string") {
-    return next(new AppError("providerReference must be a string", 400));
-  }
-
-  next();
-}
-
 export function validateConfirmPayment(req: Request, res: Response, next: NextFunction) {
-  const { providerCallbackReference } = req.body;
+  const { providerReference, providerCallbackReference } = req.body;
+
+  if (!providerReference || typeof providerReference !== "string" || !providerReference.trim()) {
+    return next(new AppError("providerReference is required and must be a non-empty string", 400));
+  }
 
   if (providerCallbackReference !== undefined && typeof providerCallbackReference !== "string") {
     return next(new AppError("providerCallbackReference must be a string", 400));

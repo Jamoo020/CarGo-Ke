@@ -78,6 +78,12 @@ enum PaymentStatus {
   FAILED
 }
 
+enum PaymentAttemptStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
 enum RefundStatus {
   PENDING
   COMPLETED
@@ -247,6 +253,7 @@ model Trip {
   createdAt                  DateTime         @default(now())
   updatedAt                  DateTime         @updatedAt
   payment                    Payment?
+  paymentAttempts            PaymentAttempt[]
   tripWallet                 TripWallet?
   dispute                    Dispute?
   refunds                    Refund[]         @relation("TripRefunds")
@@ -411,6 +418,25 @@ model Payment {
   updatedAt                 DateTime            @updatedAt
   transactions              WalletTransaction[]
   refunds                   Refund[]            @relation("PaymentRefunds")
+  attempts                  PaymentAttempt[]
+}
+
+model PaymentAttempt {
+  id                        String               @id @default(uuid())
+  trip                      Trip                 @relation(fields: [tripId], references: [id])
+  tripId                    String
+  payment                   Payment?             @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  paymentId                 String?
+  amount                    Float
+  status                    PaymentAttemptStatus @default(PENDING)
+  providerReference         String?              @unique
+  providerCallbackReference String?              @unique
+  failureReason             String?
+  createdAt                 DateTime             @default(now())
+  updatedAt                 DateTime             @updatedAt
+
+  @@index([tripId, createdAt])
+  @@index([paymentId])
 }
 
 model Refund {

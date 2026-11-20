@@ -1,11 +1,12 @@
-import { PaymentStatus, TripStatus, UserRole } from "@prisma/client";
+import { PaymentAttemptStatus, PaymentStatus, TripStatus } from "@prisma/client";
 import { prisma } from "../db";
-import { createTripPayment, processProviderPaymentCallback } from "./paymentService";
+import { processProviderPaymentCallback } from "./paymentService";
 
 jest.mock("../db", () => ({
   prisma: {
-    trip: { findUnique: jest.fn(), updateMany: jest.fn() },
-    payment: { findUnique: jest.fn(), create: jest.fn(), updateMany: jest.fn() },
+    trip: { updateMany: jest.fn() },
+    payment: { updateMany: jest.fn() },
+    paymentAttempt: { findUnique: jest.fn() },
     transportRequest: { update: jest.fn() },
     $transaction: jest.fn(),
   },
@@ -24,9 +25,8 @@ jest.mock("./walletService", () => ({
 }));
 
 const mockedPrisma = prisma as jest.Mocked<typeof prisma>;
-const customer = { userId: "customer-1", role: UserRole.CUSTOMER };
 
-type CallbackTestPayment = {
+type TestPayment = {
   id: string;
   tripId: string;
   customerId: string;
@@ -42,11 +42,24 @@ type CallbackTestPayment = {
   };
 };
 
-function createPendingPayment(
-  overrides: Partial<Omit<CallbackTestPayment, "trip">> & { trip?: Partial<CallbackTestPayment["trip"]> } = {},
-): CallbackTestPayment {
-  const { trip: tripOverrides, ...paymentOverrides } = overrides;
-  return {
+type TestAttempt = {
+  id: string;
+  paymentId: string;
+  tripId: string;
+  amount: number;
+  status: PaymentAttemptStatus;
+  providerReference: string;
+  providerCallbackReference: string | null;
+  failureReason: string | null;
+  payment: TestPayment;
+};
+
+function createPendingAttempt(
+  paymentOverrides: Partial<Omit<TestPayment, "trip">> & { trip?: Partial<TestPayment["trip"]> } = {},
+  attemptOverrides: Partial<Omit<TestAttempt, "payment">> = {},
+): TestAttempt {
+  const { trip: tripOverrides, ...paymentValues } = paymentOverrides;
+  const payment: TestPayment = {
     id: "payment-1",
     tripId: "trip-1",
     customerId: "customer-1",
@@ -54,7 +67,7 @@ function createPendingPayment(
     status: PaymentStatus.PENDING,
     providerReference: "provider-ref-1",
     providerCallbackReference: null,
-    ...paymentOverrides,
+    ...paymentValues,
     trip: {
       id: "trip-1",
       transportRequestId: "request-1",
@@ -63,22 +76,58 @@ function createPendingPayment(
       ...tripOverrides,
     },
   };
+  return {
+    id: "attempt-1",
+    paymentId: payment.id,
+    tripId: payment.tripId,
+    amount: payment.amount,
+    status: PaymentAttemptStatus.PENDING,
+    providerReference: payment.providerReference,
+    providerCallbackReference: null,
+    failureReason: null,
+    ...attemptOverrides,
+    payment,
+  };
 }
 
-function setupCallbackTransaction(payment = createPendingPayment()) {
-  let currentPayment: CallbackTestPayment = payment;
-  let currentTripStatus = payment.trip.status;
+function setupCallbackTransaction(attempt = createPendingAttempt()) {
+  let currentPayment = attempt.payment;
+  let currentAttemptStatus = attempt.status;
+  let currentTripStatus = attempt.payment.trip.status;
   const tx = {
+    paymentAttempt: {
+      updateMany: jest.fn(async ({ where, data }: {
+        where: { id: string; status: PaymentAttemptStatus };
+        data: { status: PaymentAttemptStatus; providerCallbackReference?: string; failureReason?: string | null };
+      }) => {
+        if (where.id !== attempt.id || where.status !== currentAttemptStatus) return { count: 0 };
+        currentAttemptStatus = data.status;
+        return { count: 1 };
+      }),
+    },
     payment: {
-      updateMany: jest.fn(async ({ where, data }: { where: { id: string; status: PaymentStatus }; data: { status: PaymentStatus } }) => {
-        if (where.id !== currentPayment.id || where.status !== currentPayment.status) return { count: 0 };
+      updateMany: jest.fn(async ({ where, data }: {
+        where: { id: string; status: PaymentStatus; providerReference: string };
+        data: { status: PaymentStatus; providerCallbackReference?: string | null };
+      }) => {
+        if (
+          where.id !== currentPayment.id ||
+          where.status !== currentPayment.status ||
+          where.providerReference !== currentPayment.providerReference
+        ) return { count: 0 };
         currentPayment = { ...currentPayment, ...data };
         return { count: 1 };
       }),
-      findUnique: jest.fn(async () => ({ ...currentPayment, trip: { ...currentPayment.trip, status: currentTripStatus } })),
+      findUnique: jest.fn(async () => ({
+        ...currentPayment,
+        trip: { ...currentPayment.trip, status: currentTripStatus },
+      })),
     },
     trip: {
-      updateMany: jest.fn(async ({ where, data }: { where: { id: string; status: TripStatus }; data: { status: TripStatus } }) => {
+      updateMany: jest.fn(async ({ where, data }: {
+        where: { id: string; status: TripStatus };
+        data: { status: TripStatus };
+      }) => {
         if (where.id !== currentPayment.tripId || where.status !== currentTripStatus) return { count: 0 };
         currentTripStatus = data.status;
         return { count: 1 };
@@ -97,43 +146,10 @@ describe("provider payment callbacks", () => {
     jest.clearAllMocks();
   });
 
-  it("keeps live-mode payment creation pending until provider confirmation", async () => {
-    (mockedPrisma.trip.findUnique as jest.Mock).mockResolvedValue({
-      id: "trip-1",
-      customerId: "customer-1",
-      status: TripStatus.PAYMENT_PENDING,
-      bookingAmount: 1250,
-      transportRequest: { customerId: "customer-1", authorizedRepresentativeId: null },
-    });
-    (mockedPrisma.payment.findUnique as jest.Mock).mockResolvedValue(null);
-    (mockedPrisma.payment.create as jest.Mock).mockResolvedValue({
-      id: "payment-1",
-      tripId: "trip-1",
-      amount: 1250,
-      status: PaymentStatus.PENDING,
-      providerReference: "merchant-reference",
-    });
-
-    const result = await createTripPayment(
-      "trip-1",
-      { providerReference: "merchant-reference" },
-      customer,
-    );
-
-    expect(result.status).toBe(PaymentStatus.PENDING);
-    expect(mockedPrisma.payment.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        status: PaymentStatus.PENDING,
-        providerReference: "merchant-reference",
-      }),
-    });
-    expect(mockedPrisma.$transaction).not.toHaveBeenCalled();
-  });
-
-  it("confirms a payment once and initializes the wallet in the same transaction", async () => {
-    const initialPayment = createPendingPayment();
-    (mockedPrisma.payment.findUnique as jest.Mock).mockResolvedValue(initialPayment);
-    const harness = setupCallbackTransaction(initialPayment);
+  it("confirms the matching attempt and initializes the wallet in the same transaction", async () => {
+    const attempt = createPendingAttempt();
+    (mockedPrisma.paymentAttempt.findUnique as jest.Mock).mockResolvedValue(attempt);
+    const harness = setupCallbackTransaction(attempt);
 
     const result = await processProviderPaymentCallback({
       providerReference: "provider-ref-1",
@@ -147,6 +163,14 @@ describe("provider payment callbacks", () => {
 
     expect(result.status).toBe(PaymentStatus.CONFIRMED);
     expect(harness.getTripStatus()).toBe(TripStatus.BOOKED);
+    expect(harness.tx.paymentAttempt.updateMany).toHaveBeenCalledWith({
+      where: { id: "attempt-1", status: PaymentAttemptStatus.PENDING },
+      data: {
+        status: PaymentAttemptStatus.SUCCESS,
+        providerCallbackReference: "callback-1",
+        failureReason: null,
+      },
+    });
     expect(harness.tx.trip.updateMany).toHaveBeenCalledWith({
       where: { id: "trip-1", status: TripStatus.PAYMENT_PENDING },
       data: { status: TripStatus.BOOKED },
@@ -157,10 +181,10 @@ describe("provider payment callbacks", () => {
     });
   });
 
-  it("records a valid provider failure without creating wallet side effects", async () => {
-    const initialPayment = createPendingPayment();
-    (mockedPrisma.payment.findUnique as jest.Mock).mockResolvedValue(initialPayment);
-    const harness = setupCallbackTransaction(initialPayment);
+  it("records provider failures on the attempt without wallet side effects", async () => {
+    const attempt = createPendingAttempt();
+    (mockedPrisma.paymentAttempt.findUnique as jest.Mock).mockResolvedValue(attempt);
+    const harness = setupCallbackTransaction(attempt);
 
     const result = await processProviderPaymentCallback({
       providerReference: "provider-ref-1",
@@ -168,20 +192,28 @@ describe("provider payment callbacks", () => {
       currency: "KES",
       status: "declined",
       providerCallbackReference: "callback-failed-1",
+      failureReason: "Provider declined the charge",
     });
 
     expect(result.status).toBe(PaymentStatus.FAILED);
+    expect(harness.tx.paymentAttempt.updateMany).toHaveBeenCalledWith({
+      where: { id: "attempt-1", status: PaymentAttemptStatus.PENDING },
+      data: {
+        status: PaymentAttemptStatus.FAILED,
+        providerCallbackReference: "callback-failed-1",
+        failureReason: "Provider declined the charge",
+      },
+    });
     expect(harness.tx.trip.updateMany).not.toHaveBeenCalled();
     expect(harness.tx.transportRequest.update).not.toHaveBeenCalled();
   });
 
   it("treats an identical confirmed callback as idempotent", async () => {
-    (mockedPrisma.payment.findUnique as jest.Mock).mockResolvedValue(
-      createPendingPayment({
-        status: PaymentStatus.CONFIRMED,
-        trip: { status: TripStatus.BOOKED },
-      }),
+    const attempt = createPendingAttempt(
+      { status: PaymentStatus.CONFIRMED, trip: { status: TripStatus.BOOKED } },
+      { status: PaymentAttemptStatus.SUCCESS },
     );
+    (mockedPrisma.paymentAttempt.findUnique as jest.Mock).mockResolvedValue(attempt);
 
     const result = await processProviderPaymentCallback({
       providerReference: "provider-ref-1",
@@ -194,10 +226,10 @@ describe("provider payment callbacks", () => {
     expect(mockedPrisma.$transaction).not.toHaveBeenCalled();
   });
 
-  it("serializes concurrent duplicate confirmation callbacks without repeating state changes", async () => {
-    const initialPayment = createPendingPayment();
-    (mockedPrisma.payment.findUnique as jest.Mock).mockResolvedValue(initialPayment);
-    const harness = setupCallbackTransaction(initialPayment);
+  it("allows only one concurrent callback to finalize a payment", async () => {
+    const attempt = createPendingAttempt();
+    (mockedPrisma.paymentAttempt.findUnique as jest.Mock).mockResolvedValue(attempt);
+    const harness = setupCallbackTransaction(attempt);
     const callback = {
       providerReference: "provider-ref-1",
       amount: 1250,
@@ -206,24 +238,22 @@ describe("provider payment callbacks", () => {
       providerCallbackReference: "callback-1",
     };
 
-    const [first, second] = await Promise.all([
+    const results = await Promise.allSettled([
       processProviderPaymentCallback(callback),
       processProviderPaymentCallback(callback),
     ]);
 
-    expect(first.status).toBe(PaymentStatus.CONFIRMED);
-    expect(second.status).toBe(PaymentStatus.CONFIRMED);
-    expect(harness.tx.payment.updateMany).toHaveBeenCalledTimes(2);
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(results.filter((result) => result.status === "rejected")).toHaveLength(1);
     expect(harness.tx.trip.updateMany).toHaveBeenCalledTimes(1);
   });
 
-  it("rejects a duplicate confirmed payment whose trip state is inconsistent", async () => {
-    (mockedPrisma.payment.findUnique as jest.Mock).mockResolvedValue(
-      createPendingPayment({
-        status: PaymentStatus.CONFIRMED,
-        trip: { status: TripStatus.PAYMENT_PENDING },
-      }),
+  it("rejects a confirmed attempt whose trip state is inconsistent", async () => {
+    const attempt = createPendingAttempt(
+      { status: PaymentStatus.CONFIRMED, trip: { status: TripStatus.PAYMENT_PENDING } },
+      { status: PaymentAttemptStatus.SUCCESS },
     );
+    (mockedPrisma.paymentAttempt.findUnique as jest.Mock).mockResolvedValue(attempt);
 
     await expect(processProviderPaymentCallback({
       providerReference: "provider-ref-1",
@@ -238,7 +268,7 @@ describe("provider payment callbacks", () => {
     ["amount", { amount: 1 }],
     ["reference", { providerReference: "another-reference" }],
   ])("rejects a callback with an incorrect %s", async (_kind, override) => {
-    (mockedPrisma.payment.findUnique as jest.Mock).mockResolvedValue(createPendingPayment());
+    (mockedPrisma.paymentAttempt.findUnique as jest.Mock).mockResolvedValue(createPendingAttempt());
 
     await expect(processProviderPaymentCallback({
       providerReference: "provider-ref-1",
@@ -250,8 +280,9 @@ describe("provider payment callbacks", () => {
   });
 
   it("rejects incorrect currency and amount before changing payment or trip records", async () => {
-    (mockedPrisma.payment.findUnique as jest.Mock).mockResolvedValue(createPendingPayment());
-    const harness = setupCallbackTransaction();
+    const attempt = createPendingAttempt();
+    (mockedPrisma.paymentAttempt.findUnique as jest.Mock).mockResolvedValue(attempt);
+    const harness = setupCallbackTransaction(attempt);
 
     await expect(processProviderPaymentCallback({
       providerReference: "provider-ref-1",
@@ -266,12 +297,13 @@ describe("provider payment callbacks", () => {
       status: "paid",
     })).rejects.toMatchObject({ statusCode: 400 });
 
+    expect(harness.tx.paymentAttempt.updateMany).not.toHaveBeenCalled();
     expect(harness.tx.payment.updateMany).not.toHaveBeenCalled();
     expect(harness.tx.trip.updateMany).not.toHaveBeenCalled();
   });
 
-  it("requires an exact known provider reference and rejects mismatched identity claims", async () => {
-    (mockedPrisma.payment.findUnique as jest.Mock).mockResolvedValue(createPendingPayment());
+  it("requires an exact attempt reference and rejects mismatched identity claims", async () => {
+    (mockedPrisma.paymentAttempt.findUnique as jest.Mock).mockResolvedValue(createPendingAttempt());
 
     await expect(processProviderPaymentCallback({
       providerReference: "provider-ref-1",
@@ -280,26 +312,25 @@ describe("provider payment callbacks", () => {
       status: "paid",
       paymentId: "other-payment",
     })).rejects.toMatchObject({ statusCode: 400 });
-    expect(mockedPrisma.payment.findUnique).toHaveBeenCalledWith({
+    expect(mockedPrisma.paymentAttempt.findUnique).toHaveBeenCalledWith({
       where: { providerReference: "provider-ref-1" },
-      include: { trip: true },
+      include: { payment: { include: { trip: true } } },
     });
   });
 
   it("rejects malformed callbacks and out-of-order status changes", async () => {
     await expect(processProviderPaymentCallback({} as never)).rejects.toMatchObject({ statusCode: 400 });
 
-    (mockedPrisma.payment.findUnique as jest.Mock).mockResolvedValue(
-      createPendingPayment({
-        status: PaymentStatus.CONFIRMED,
-        trip: { status: TripStatus.BOOKED },
-      }),
+    const succeededAttempt = createPendingAttempt(
+      { status: PaymentStatus.CONFIRMED, trip: { status: TripStatus.BOOKED } },
+      { status: PaymentAttemptStatus.SUCCESS },
     );
+    (mockedPrisma.paymentAttempt.findUnique as jest.Mock).mockResolvedValue(succeededAttempt);
     await expect(processProviderPaymentCallback({
       providerReference: "provider-ref-1",
       amount: 1250,
       currency: "KES",
       status: "failed",
-    })).rejects.toMatchObject({ statusCode: 400 });
+    })).rejects.toMatchObject({ statusCode: 409 });
   });
 });

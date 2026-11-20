@@ -20,11 +20,10 @@ export async function createPayment(req: AuthRequest, res: Response, next: NextF
       throw new AppError("Unauthorized", 401);
     }
 
-    const { providerReference } = req.body;
     const { tripId } = req.params;
 
-    const payment = await createTripPayment(tripId, { providerReference }, req.user);
-    res.status(201).json({ data: payment });
+    const result = await createTripPayment(tripId, req.user);
+    res.status(201).json({ data: result });
   } catch (error) {
     next(error);
   }
@@ -36,10 +35,10 @@ export async function confirmPayment(req: AuthRequest, res: Response, next: Next
       throw new AppError("Unauthorized", 401);
     }
 
-    const { providerCallbackReference } = req.body;
+    const { providerReference, providerCallbackReference } = req.body;
     const { paymentId } = req.params;
 
-    const payment = await confirmTripPayment(paymentId, { providerCallbackReference }, req.user);
+    const payment = await confirmTripPayment(paymentId, { providerReference, providerCallbackReference }, req.user);
     res.status(200).json({ data: payment });
   } catch (error) {
     next(error);

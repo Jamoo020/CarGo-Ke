@@ -1,7 +1,8 @@
 import crypto from "crypto";
 import { NextFunction, Response } from "express";
-import { paymentWebhook } from "./paymentController";
-import { processProviderPaymentCallback } from "../services/paymentService";
+import { createPayment, paymentWebhook } from "./paymentController";
+import { createTripPayment, processProviderPaymentCallback } from "../services/paymentService";
+import { AuthRequest } from "../middleware/authMiddleware";
 import { PAYMENT_WEBHOOK_SIGNATURE_HEADER } from "../services/paymentProvider";
 
 jest.mock("../config", () => ({
@@ -39,6 +40,26 @@ function response() {
 describe("payment webhook controller verification", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it("returns both canonical payment and attempt from payment creation", async () => {
+    const result = {
+      payment: { id: "payment-1", status: "PENDING" },
+      attempt: { id: "attempt-1", providerReference: "attempt-ref-1" },
+    };
+    (createTripPayment as jest.Mock).mockResolvedValue(result);
+    const req = {
+      body: {},
+      params: { tripId: "trip-1" },
+      user: { userId: "customer-1", role: "CUSTOMER" },
+    } as unknown as AuthRequest;
+    const res = response();
+
+    await createPayment(req, res as unknown as Response, jest.fn() as NextFunction);
+
+    expect(createTripPayment).toHaveBeenCalledWith("trip-1", req.user);
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(res.json).toHaveBeenCalledWith({ data: result });
   });
 
   it.each(["missing", "invalid"])("does not process a payment when the signature is %s", async (kind) => {

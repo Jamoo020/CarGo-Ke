@@ -151,6 +151,26 @@ describe("customer foundation workflow", () => {
         tripId: "trip-1",
         amount: 1500,
         status: "PENDING",
+        providerReference: null,
+      },
+    });
+    mockCreatePayment.mockResolvedValue({
+      data: {
+        payment: {
+          id: "pay-1",
+          tripId: "trip-1",
+          amount: 1500,
+          status: "PENDING",
+          providerReference: "attempt-ref-legacy",
+        },
+        attempt: {
+          id: "attempt-legacy",
+          tripId: "trip-1",
+          paymentId: "pay-1",
+          amount: 1500,
+          status: "PENDING",
+          providerReference: "attempt-ref-legacy",
+        },
       },
     });
 
@@ -177,8 +197,12 @@ describe("customer foundation workflow", () => {
     await waitFor(() => {
       expect(mockConfirmPayment).toHaveBeenCalledWith(
         "pay-1",
-        expect.objectContaining({ providerCallbackReference: expect.stringMatching(/^dev-confirm-/) }),
+        expect.objectContaining({
+          providerReference: "attempt-ref-legacy",
+          providerCallbackReference: expect.stringMatching(/^dev-confirm-/),
+        }),
       );
+      expect(mockCreatePayment).toHaveBeenCalledWith("trip-1");
     });
 
     vi.unstubAllEnvs();
@@ -747,15 +771,25 @@ describe("customer foundation workflow", () => {
     mockGetTripPayment.mockRejectedValue({ status: "404", error: "Not found" });
     mockCreatePayment.mockResolvedValue({
       data: {
-        id: "payment-1",
-        tripId: "trip-pay-2",
-        customerId: "cust-1",
-        amount: 6500,
-        status: "PENDING",
-        providerReference: null,
-        providerCallbackReference: null,
-        createdAt: "2024-01-02T00:00:00.000Z",
-        updatedAt: "2024-01-02T00:00:00.000Z",
+        payment: {
+          id: "payment-1",
+          tripId: "trip-pay-2",
+          customerId: "cust-1",
+          amount: 6500,
+          status: "PENDING",
+          providerReference: "attempt-ref-1",
+          providerCallbackReference: null,
+          createdAt: "2024-01-02T00:00:00.000Z",
+          updatedAt: "2024-01-02T00:00:00.000Z",
+        },
+        attempt: {
+          id: "attempt-1",
+          tripId: "trip-pay-2",
+          paymentId: "payment-1",
+          amount: 6500,
+          status: "PENDING",
+          providerReference: "attempt-ref-1",
+        },
       },
     });
 
@@ -775,12 +809,7 @@ describe("customer foundation workflow", () => {
     await userEvent.click(screen.getByRole("button", { name: /^Continue$/i }));
 
     await waitFor(() => {
-      expect(mockCreatePayment).toHaveBeenCalledWith(
-        "trip-pay-2",
-        expect.objectContaining({
-          providerReference: expect.stringMatching(/^mpesa_/),
-        }),
-      );
+      expect(mockCreatePayment).toHaveBeenCalledWith("trip-pay-2");
       expect(screen.getByText(/Payment record created/i)).toBeInTheDocument();
       expect(screen.getByText(/PAYMENT-REFERENCE/i)).toBeInTheDocument();
       const paymentHeading = screen.getByRole("heading", { name: /Payment/i, level: 3 });

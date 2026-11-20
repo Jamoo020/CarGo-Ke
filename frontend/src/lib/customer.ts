@@ -9,6 +9,7 @@ import {
   Trip,
   TripQueryResponse,
   TripDetailResponse,
+  PaymentAttemptCreationResponse,
   PaymentResponse,
   TripPaymentResponse,
   DisputeResponse,
@@ -50,11 +51,14 @@ export function confirmTripCompletion(tripId: string) {
   return apiPost<TripDetailResponse>(`/api/trips/${tripId}/completion-confirmations`, {});
 }
 
-export function createPayment(tripId: string, payload: { providerReference?: string }) {
-  return apiPost<PaymentResponse>(`/api/trips/${tripId}/payments`, payload);
+export function createPayment(tripId: string) {
+  return apiPost<PaymentAttemptCreationResponse>(`/api/trips/${tripId}/payments`, {});
 }
 
-export function confirmPayment(paymentId: string, payload: { providerCallbackReference?: string } = {}) {
+export function confirmPayment(
+  paymentId: string,
+  payload: { providerReference: string; providerCallbackReference?: string },
+) {
   return apiPost<PaymentResponse>(`/api/payments/${paymentId}/confirm`, payload);
 }
 

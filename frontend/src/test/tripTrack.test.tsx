@@ -37,7 +37,14 @@ describe("TripTrackPage inspection archive", () => {
         {
           id: "trip-completed",
           status: "COMPLETED",
-          transportRequest: { origin: "Nairobi", destination: "Mombasa" },
+          transportRequest: {
+            origin: "Nairobi",
+            destination: "Mombasa",
+            pickupLatitude: -1.2921,
+            pickupLongitude: 36.8219,
+            destinationLatitude: -4.0435,
+            destinationLongitude: 39.6682,
+          },
         },
       ],
     });
@@ -82,7 +89,14 @@ describe("TripTrackPage inspection archive", () => {
         {
           id: "trip-delivery-pending",
           status: "DELIVERY_PENDING",
-          transportRequest: { origin: "Nairobi", destination: "Mombasa" },
+          transportRequest: {
+            origin: "Nairobi",
+            destination: "Mombasa",
+            pickupLatitude: -1.2921,
+            pickupLongitude: 36.8219,
+            destinationLatitude: -4.0435,
+            destinationLongitude: 39.6682,
+          },
         },
       ],
     });

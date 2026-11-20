@@ -7,7 +7,7 @@ import {
   getPaymentForTrip,
   paymentWebhook,
 } from "../controllers/paymentController";
-import { validateCreatePayment, validateConfirmPayment } from "../middleware/validateRequest";
+import { validateConfirmPayment } from "../middleware/validateRequest";
 import {
   paymentInitiationRateLimiter,
   paymentWebhookRateLimiter,
@@ -19,7 +19,6 @@ router.post(
   "/trips/:tripId/payments",
   paymentInitiationRateLimiter,
   authenticate,
-  validateCreatePayment,
   createPayment,
 );
 router.post("/payments/:paymentId/confirm", authenticate, validateConfirmPayment, confirmPayment);

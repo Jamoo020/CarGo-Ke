@@ -148,8 +148,30 @@ export interface Payment {
   updatedAt: string;
 }
 
+export type PaymentAttemptStatus = "PENDING" | "SUCCESS" | "FAILED" | string;
+
+export interface PaymentAttempt {
+  id: string;
+  tripId: string;
+  paymentId?: string | null;
+  amount: number;
+  status: PaymentAttemptStatus;
+  providerReference?: string | null;
+  providerCallbackReference?: string | null;
+  failureReason?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface PaymentResponse {
   data: Payment;
+}
+
+export interface PaymentAttemptCreationResponse {
+  data: {
+    payment: Payment;
+    attempt: PaymentAttempt;
+  };
 }
 
 export interface TripPaymentResponse {

@@ -1,10 +1,11 @@
-import { PaymentStatus, TripStatus, UserRole } from "@prisma/client";
+import { PaymentAttemptStatus, PaymentStatus, TripStatus, UserRole } from "@prisma/client";
 import { prisma } from "../db";
 import { confirmTripPayment } from "./paymentService";
 
 jest.mock("../db", () => ({
   prisma: {
     payment: { findUnique: jest.fn() },
+    paymentAttempt: { findUnique: jest.fn() },
     trip: { findUnique: jest.fn() },
     $transaction: jest.fn(),
   },
@@ -41,9 +42,26 @@ describe("explicit non-production payment simulation", () => {
       id: "payment-1",
       tripId: "trip-1",
       status: PaymentStatus.CONFIRMED,
+      providerReference: "attempt-ref-1",
       trip: { ...trip, status: TripStatus.BOOKED },
     };
+    const attempt = {
+      id: "attempt-1",
+      paymentId: "payment-1",
+      tripId: "trip-1",
+      amount: 1250,
+      status: PaymentAttemptStatus.PENDING,
+      providerReference: "attempt-ref-1",
+      providerCallbackReference: null,
+      failureReason: null,
+      payment: {
+        ...confirmedPayment,
+        status: PaymentStatus.PENDING,
+        trip,
+      },
+    };
     const tx = {
+      paymentAttempt: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       payment: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         findUnique: jest.fn().mockResolvedValue(confirmedPayment),
@@ -51,17 +69,12 @@ describe("explicit non-production payment simulation", () => {
       trip: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       transportRequest: { update: jest.fn().mockResolvedValue({}) },
     };
-    (prisma.payment.findUnique as jest.Mock).mockResolvedValue({
-      id: "payment-1",
-      tripId: "trip-1",
-      status: PaymentStatus.PENDING,
-      trip,
-    });
+    (prisma.paymentAttempt.findUnique as jest.Mock).mockResolvedValue(attempt);
     (prisma.trip.findUnique as jest.Mock).mockResolvedValue(trip);
     (prisma.$transaction as jest.Mock).mockImplementation((callback) => callback(tx));
 
     await expect(
-      confirmTripPayment("payment-1", {}, {
+      confirmTripPayment("payment-1", { providerReference: "attempt-ref-1" }, {
         userId: "customer-1",
         role: UserRole.CUSTOMER,
       }),

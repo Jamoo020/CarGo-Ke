@@ -264,12 +264,8 @@ export default function TransportRequestDetailPage() {
     setShowPaymentMethodSelector(false);
 
     try {
-      const providerReference = paymentMethod.id?.trim()
-        ? `${paymentMethod.type.toLowerCase()}_${paymentMethod.id.trim()}_${Date.now()}`
-        : `${paymentMethod.type.toLowerCase()}_${Date.now()}`;
-
-      const paymentResponse = await createPayment(trip.id, { providerReference });
-      setPayment(paymentResponse.data);
+      const paymentResponse = await createPayment(trip.id);
+      setPayment(paymentResponse.data.payment);
       setPaymentSuccess("Payment record created. Awaiting trusted provider confirmation.");
     } catch (caughtError) {
       const apiError = caughtError as ApiError;
@@ -300,7 +296,19 @@ export default function TransportRequestDetailPage() {
     setIsConfirmingPayment(true);
 
     try {
+      let providerReference = payment.providerReference ?? null;
+      if (!providerReference && trip?.id) {
+        const paymentResponse = await createPayment(trip.id);
+        setPayment(paymentResponse.data.payment);
+        providerReference = paymentResponse.data.attempt.providerReference ?? null;
+      }
+      if (!providerReference) {
+        setPaymentError("Payment attempt reference is unavailable. Please retry payment.");
+        return;
+      }
+
       const confirmedPayment = await confirmPayment(payment.id, {
+        providerReference,
         providerCallbackReference: `dev-confirm-${Date.now()}`,
       });
       setPayment(confirmedPayment.data);

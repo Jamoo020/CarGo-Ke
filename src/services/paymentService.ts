@@ -1,7 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { AppError } from "../errors/AppError";
-import { TripStatus, UserRole, PaymentStatus } from "@prisma/client";
+import { TripStatus, UserRole, PaymentStatus, PaymentAttemptStatus } from "@prisma/client";
 import { initializeTripWalletTx } from "./walletService";
 import { config } from "../config";
 
@@ -16,9 +17,14 @@ export interface ProviderPaymentCallbackPayload {
   currency: string;
   status: string;
   providerCallbackReference?: string;
+  failureReason?: string;
   paymentId?: string;
   tripId?: string;
 }
+
+type PaymentAttemptWithPayment = Prisma.PaymentAttemptGetPayload<{
+  include: { payment: { include: { trip: true } } };
+}>;
 
 async function isActiveRepresentativeForCustomer(customerId: string, representativeId: string) {
   const link = await prisma.customerRepresentative.findFirst({
@@ -83,16 +89,6 @@ function parseProviderPaymentStatus(status: string) {
   return null;
 }
 
-function isValidPaymentTransition(currentStatus: PaymentStatus, newStatus: PaymentStatus) {
-  if (currentStatus === newStatus) {
-    return true;
-  }
-  if (currentStatus === PaymentStatus.PENDING && (newStatus === PaymentStatus.CONFIRMED || newStatus === PaymentStatus.FAILED)) {
-    return true;
-  }
-  return false;
-}
-
 export function resolveMockPaymentStatus(providerReference?: string): PaymentStatus {
   const normalized = (providerReference ?? "mock_success").trim().toLowerCase();
 
@@ -105,39 +101,52 @@ export function resolveMockPaymentStatus(providerReference?: string): PaymentSta
 
 async function finalizePaymentStatus(
   tx: Prisma.TransactionClient,
-  payment: Prisma.PaymentGetPayload<{ include: { trip: true } }>,
+  attempt: PaymentAttemptWithPayment,
   status: PaymentStatus,
   callbackReference?: string,
-  allowSameStatus = false,
+  failureReason?: string,
 ) {
-  if (payment.status === status) {
-    if (!allowSameStatus) {
-      throw new AppError("Payment is already in the requested status", 400);
-    }
+  const payment = attempt.payment;
+  if (!payment || !attempt.providerReference || payment.providerReference !== attempt.providerReference) {
+    throw new AppError("Payment attempt is not the current attempt for this payment", 409);
+  }
 
+  const attemptStatus = status === PaymentStatus.CONFIRMED
+    ? PaymentAttemptStatus.SUCCESS
+    : PaymentAttemptStatus.FAILED;
+
+  if (attempt.status === attemptStatus && payment.status === status) {
     if (status === PaymentStatus.CONFIRMED && payment.trip.status !== TripStatus.BOOKED) {
       throw new AppError("Trip status mismatch for already confirmed payment", 409);
     }
     return payment;
   }
 
-  if (!isValidPaymentTransition(payment.status, status)) {
-    throw new AppError("Invalid payment status transition", 400);
+  if (attempt.status !== PaymentAttemptStatus.PENDING || payment.status !== PaymentStatus.PENDING) {
+    throw new AppError("Payment attempt is no longer pending", 409);
   }
 
   if (status === PaymentStatus.FAILED) {
+    const attemptUpdate = await tx.paymentAttempt.updateMany({
+      where: { id: attempt.id, status: PaymentAttemptStatus.PENDING },
+      data: {
+        status: PaymentAttemptStatus.FAILED,
+        providerCallbackReference: callbackReference ?? attempt.providerCallbackReference,
+        failureReason: failureReason ?? null,
+      },
+    });
     const update = await tx.payment.updateMany({
-      where: { id: payment.id, status: PaymentStatus.PENDING },
+      where: {
+        id: payment.id,
+        status: PaymentStatus.PENDING,
+        providerReference: attempt.providerReference,
+      },
       data: {
         status: PaymentStatus.FAILED,
         providerCallbackReference: callbackReference ?? payment.providerCallbackReference,
       },
     });
-    if (update.count !== 1) {
-      const current = await tx.payment.findUnique({ where: { id: payment.id }, include: { trip: true } });
-      if (allowSameStatus && current?.status === PaymentStatus.FAILED) {
-        return current;
-      }
+    if (attemptUpdate.count !== 1 || update.count !== 1) {
       throw new AppError("Payment status changed while processing the callback", 409);
     }
     const updated = await tx.payment.findUnique({ where: { id: payment.id }, include: { trip: true } });
@@ -150,18 +159,26 @@ async function finalizePaymentStatus(
       throw new AppError("Trip is not awaiting payment confirmation", 400);
     }
 
+    const attemptUpdate = await tx.paymentAttempt.updateMany({
+      where: { id: attempt.id, status: PaymentAttemptStatus.PENDING },
+      data: {
+        status: PaymentAttemptStatus.SUCCESS,
+        providerCallbackReference: callbackReference ?? attempt.providerCallbackReference,
+        failureReason: null,
+      },
+    });
     const paymentUpdate = await tx.payment.updateMany({
-      where: { id: payment.id, status: PaymentStatus.PENDING },
+      where: {
+        id: payment.id,
+        status: PaymentStatus.PENDING,
+        providerReference: attempt.providerReference,
+      },
       data: {
         status: PaymentStatus.CONFIRMED,
         providerCallbackReference: callbackReference ?? payment.providerCallbackReference,
       },
     });
-    if (paymentUpdate.count !== 1) {
-      const current = await tx.payment.findUnique({ where: { id: payment.id }, include: { trip: true } });
-      if (allowSameStatus && current?.status === PaymentStatus.CONFIRMED && current.trip.status === TripStatus.BOOKED) {
-        return current;
-      }
+    if (attemptUpdate.count !== 1 || paymentUpdate.count !== 1) {
       throw new AppError("Payment status changed while processing the callback", 409);
     }
 
@@ -195,7 +212,9 @@ export async function processProviderPaymentCallback(
     typeof payload.providerReference !== "string" ||
     !payload.providerReference.trim() ||
     typeof payload.status !== "string" ||
-    typeof payload.currency !== "string"
+    typeof payload.currency !== "string" ||
+    (payload.providerCallbackReference !== undefined && typeof payload.providerCallbackReference !== "string") ||
+    (payload.failureReason !== undefined && typeof payload.failureReason !== "string")
   ) {
     throw new AppError("Invalid payment callback payload", 400);
   }
@@ -213,13 +232,14 @@ export async function processProviderPaymentCallback(
     throw new AppError("Unsupported payment status", 400);
   }
 
-  const payment = await prisma.payment.findUnique({
+  const attempt = await prisma.paymentAttempt.findUnique({
     where: { providerReference: payload.providerReference },
-    include: { trip: true },
+    include: { payment: { include: { trip: true } } },
   });
-  if (!payment) {
-    throw new AppError("Payment not found", 404);
+  if (!attempt?.payment) {
+    throw new AppError("Payment attempt not found", 404);
   }
+  const payment = attempt.payment;
 
   if (payload.paymentId && payload.paymentId !== payment.id) {
     throw new AppError("Payment reference mismatch", 400);
@@ -229,24 +249,35 @@ export async function processProviderPaymentCallback(
     throw new AppError("Payment trip mismatch", 400);
   }
 
-  if (payload.providerReference !== payment.providerReference) {
+  if (payload.providerReference !== attempt.providerReference) {
     throw new AppError("Provider reference mismatch", 400);
   }
 
-  if (payload.amount !== payment.amount) {
+  if (payload.amount !== attempt.amount || payload.amount !== payment.amount) {
     throw new AppError("Payment amount mismatch", 400);
   }
 
-  if (payment.status === status) {
-    if (status === PaymentStatus.CONFIRMED && payment.trip.status !== TripStatus.BOOKED) {
-      throw new AppError("Trip status mismatch for already confirmed payment", 409);
+  const attemptStatus = status === PaymentStatus.CONFIRMED
+    ? PaymentAttemptStatus.SUCCESS
+    : PaymentAttemptStatus.FAILED;
+  if (attempt.status === attemptStatus) {
+    if (payment.providerReference !== attempt.providerReference) {
+      return payment;
     }
-    return payment;
+    if (payment.status === status) {
+      if (status === PaymentStatus.CONFIRMED && payment.trip.status !== TripStatus.BOOKED) {
+        throw new AppError("Trip status mismatch for already confirmed payment", 409);
+      }
+      return payment;
+    }
+  }
+  if (payment.providerReference !== attempt.providerReference) {
+    throw new AppError("Payment attempt is no longer current", 409);
   }
 
   try {
     return await prisma.$transaction(async (tx) =>
-      finalizePaymentStatus(tx, payment, status, payload.providerCallbackReference, true),
+      finalizePaymentStatus(tx, attempt, status, payload.providerCallbackReference, payload.failureReason),
     );
   } catch (error) {
     if (
@@ -259,7 +290,7 @@ export async function processProviderPaymentCallback(
   }
 }
 
-export async function createTripPayment(tripId: string, payload: { providerReference?: string }, currentUser: CurrentUser) {
+export async function createTripPayment(tripId: string, currentUser: CurrentUser) {
   const trip = await verifyCustomerOrRepresentativeForTrip(tripId, currentUser);
 
   if (trip.status !== TripStatus.PAYMENT_PENDING) {
@@ -268,25 +299,65 @@ export async function createTripPayment(tripId: string, payload: { providerRefer
 
   const existingPayment = await prisma.payment.findUnique({
     where: { tripId },
+    include: {
+      attempts: {
+        where: { status: PaymentAttemptStatus.PENDING },
+        orderBy: { createdAt: "desc" },
+        take: 1,
+      },
+    },
   });
 
   if (existingPayment) {
-    // Same trip already has a payment row. Treat this as an idempotent retry instead of a hard conflict
-    // when the user is simply revisiting the payment step or a stale payment record still exists.
-    if (payload.providerReference && existingPayment.providerReference === payload.providerReference) {
-      return existingPayment;
+    if (existingPayment.status === PaymentStatus.CONFIRMED) {
+      throw new AppError("Payment already exists for this trip", 409);
     }
 
-    // If the payment is still pending or failed, allow the same customer to safely re-use the existing record
-    // instead of incorrectly surfacing a false duplicate-payment error.
-    if (
-      existingPayment.status === PaymentStatus.PENDING ||
-      existingPayment.status === PaymentStatus.FAILED
-    ) {
-      return existingPayment;
+    const currentAttempt = existingPayment.attempts[0];
+    if (existingPayment.status === PaymentStatus.PENDING && currentAttempt) {
+      if (currentAttempt.providerReference) {
+        const { attempts: _attempts, ...payment } = existingPayment;
+        return { payment, attempt: currentAttempt };
+      }
+
+      const providerReference = randomUUID();
+      return prisma.$transaction(async (tx) => {
+        const [payment, attempt] = await Promise.all([
+          tx.payment.update({
+            where: { id: existingPayment.id },
+            data: { providerReference },
+          }),
+          tx.paymentAttempt.update({
+            where: { id: currentAttempt.id },
+            data: { providerReference },
+          }),
+        ]);
+        return { payment, attempt };
+      });
     }
 
-    throw new AppError("Payment already exists for this trip", 409);
+    const providerReference = randomUUID();
+    return prisma.$transaction(async (tx) => {
+      const payment = await tx.payment.update({
+        where: { id: existingPayment.id },
+        data: {
+          amount: trip.bookingAmount,
+          status: PaymentStatus.PENDING,
+          providerReference,
+          providerCallbackReference: null,
+        },
+      });
+      const attempt = await tx.paymentAttempt.create({
+        data: {
+          tripId,
+          paymentId: payment.id,
+          amount: trip.bookingAmount,
+          status: PaymentAttemptStatus.PENDING,
+          providerReference,
+        },
+      });
+      return { payment, attempt };
+    });
   }
 
   const customerId = trip.customerId;
@@ -294,76 +365,35 @@ export async function createTripPayment(tripId: string, payload: { providerRefer
     throw new AppError("Trip does not have an associated customer", 500);
   }
 
-  const mockModeEnabled = config.paymentMode === "mock" && config.environment !== "production";
-
-  if (mockModeEnabled) {
-    const mockStatus = resolveMockPaymentStatus(payload.providerReference);
-
-    // Generate a unique provider reference for mock mode
-    const providerReference = payload.providerReference ? `${payload.providerReference}_${Date.now()}` : `mock_${Date.now()}`;
-
-    return prisma.$transaction(async (tx) => {
-      const createdPayment = await tx.payment.create({
-        data: {
-          tripId,
-          customerId,
-          amount: trip.bookingAmount,
-          status: PaymentStatus.PENDING,
-          providerReference,
-        },
-      });
-
-      const paymentWithTrip = await tx.payment.findUnique({
-        where: { id: createdPayment.id },
-        include: { trip: true },
-      });
-
-      if (!paymentWithTrip) {
-        throw new AppError("Payment was not created successfully", 500);
-      }
-
-      return finalizePaymentStatus(
-        tx,
-        paymentWithTrip,
-        mockStatus,
-        `mock_${createdPayment.id}_${mockStatus.toLowerCase()}`,
-      );
+  const providerReference = randomUUID();
+  return prisma.$transaction(async (tx) => {
+    const payment = await tx.payment.create({
+      data: {
+        tripId,
+        customerId,
+        amount: trip.bookingAmount,
+        status: PaymentStatus.PENDING,
+        providerReference,
+      },
     });
-  }
-
-  // Live mode: handle idempotent payment creation with providerReference uniqueness
-  if (payload.providerReference) {
-    // Check if a payment with this providerReference already exists
-    const existingPaymentByRef = await prisma.payment.findUnique({
-      where: { providerReference: payload.providerReference },
+    const attempt = await tx.paymentAttempt.create({
+      data: {
+        tripId,
+        paymentId: payment.id,
+        amount: trip.bookingAmount,
+        status: PaymentAttemptStatus.PENDING,
+        providerReference,
+      },
     });
-
-    if (existingPaymentByRef) {
-      // If it belongs to the same trip, return it (idempotent)
-      if (existingPaymentByRef.tripId === tripId) {
-        return existingPaymentByRef;
-      }
-
-      // If it belongs to a different trip/customer, reject as conflict
-      throw new AppError(
-        "Payment reference already exists for a different transaction",
-        409,
-      );
-    }
-  }
-
-  return prisma.payment.create({
-    data: {
-      tripId,
-      customerId,
-      amount: trip.bookingAmount,
-      status: PaymentStatus.PENDING,
-      providerReference: payload.providerReference,
-    },
+    return { payment, attempt };
   });
 }
 
-export async function confirmTripPayment(paymentId: string, payload: { providerCallbackReference?: string }, currentUser: CurrentUser) {
+export async function confirmTripPayment(
+  paymentId: string,
+  payload: { providerReference: string; providerCallbackReference?: string },
+  currentUser: CurrentUser,
+) {
   if (config.environment === "production" || config.paymentMode !== "mock") {
     throw new AppError(
       "Manual payment confirmation is available only in explicitly enabled mock mode outside production",
@@ -371,19 +401,20 @@ export async function confirmTripPayment(paymentId: string, payload: { providerC
     );
   }
 
-  const payment = await prisma.payment.findUnique({
-    where: { id: paymentId },
-    include: { trip: true },
+  const attempt = await prisma.paymentAttempt.findUnique({
+    where: { providerReference: payload.providerReference },
+    include: { payment: { include: { trip: true } } },
   });
 
-  if (!payment) {
-    throw new AppError("Payment not found", 404);
+  if (!attempt?.payment || attempt.paymentId !== paymentId) {
+    throw new AppError("Payment attempt not found for this payment", 404);
   }
 
-  await verifyCustomerOrRepresentativeForTrip(payment.tripId, currentUser);
+  await verifyCustomerOrRepresentativeForTrip(attempt.tripId, currentUser);
+  const callbackReference = payload.providerCallbackReference ?? `mock_${randomUUID()}`;
 
   return prisma.$transaction(async (tx) => {
-    return finalizePaymentStatus(tx, payment, PaymentStatus.CONFIRMED, payload.providerCallbackReference);
+    return finalizePaymentStatus(tx, attempt, PaymentStatus.CONFIRMED, callbackReference);
   });
 }
 

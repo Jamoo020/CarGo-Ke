@@ -16,7 +16,7 @@ describe("production payment confirmation", () => {
     ["administrators", UserRole.ADMIN],
   ])("does not allow manual confirmation by %s", async (_label, role) => {
     await expect(
-      confirmTripPayment("payment-1", {}, { userId: "user-1", role }),
+      confirmTripPayment("payment-1", { providerReference: "attempt-ref-1" }, { userId: "user-1", role }),
     ).rejects.toMatchObject({
       statusCode: 403,
       message: "Manual payment confirmation is available only in explicitly enabled mock mode outside production",
