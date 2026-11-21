@@ -48,6 +48,14 @@ export default function CustomerRequestsPage() {
     }
   }
 
+  function formatCurrency(value: number): string {
+    return new Intl.NumberFormat("en-KE", {
+      style: "currency",
+      currency: "KES",
+      maximumFractionDigits: 0,
+    }).format(value);
+  }
+
   return (
     <section className="screen-card">
       <div className="page-header-row">
@@ -75,25 +83,68 @@ export default function CustomerRequestsPage() {
         <ul className="request-list">
           {requests.map((request) => (
             <li key={request.id} className="request-item">
-              <Link to={`/customer/requests/${request.id}`} className="request-item-link">
-                <div className="request-item-main">
-                  <div className="request-item-route">
-                    <strong>{formatLocation(request.pickupAddress || request.origin, request.pickupLatitude, request.pickupLongitude)}</strong>
-                    <span className="route-arrow">→</span>
-                    <strong>{formatLocation(request.destinationAddress || request.destination, request.destinationLatitude, request.destinationLongitude)}</strong>
+              <Link
+                to={`/customer/requests/${request.id}`}
+                className="request-ticket"
+                aria-label={`View details for ${formatReference("request", request.id)}`}
+              >
+                <div className="request-ticket-main">
+                  <div className="request-ticket-route">
+                    <div className="request-route-line" aria-hidden="true">
+                      <span className="request-route-dot request-route-dot-pickup" />
+                      <span className="request-route-dash" />
+                      <span className="request-route-dot request-route-dot-destination" />
+                    </div>
+
+                    <div className="request-ticket-addresses">
+                      <div className="request-route-stop">
+                        <span>Pickup</span>
+                        <strong>
+                          {formatLocation(
+                            request.pickupAddress || request.origin,
+                            request.pickupLatitude,
+                            request.pickupLongitude,
+                          )}
+                        </strong>
+                      </div>
+                      <div className="request-route-stop">
+                        <span>Destination</span>
+                        <strong>
+                          {formatLocation(
+                            request.destinationAddress || request.destination,
+                            request.destinationLatitude,
+                            request.destinationLongitude,
+                          )}
+                        </strong>
+                      </div>
+                    </div>
                   </div>
-                  <div className="request-item-details">
+
+                  <div className="request-ticket-meta">
                     <span className="request-id">{formatReference("request", request.id)}</span>
                     {request.createdAt && (
                       <span className="request-date">{formatDate(request.createdAt)}</span>
                     )}
                   </div>
                 </div>
-                <div className="request-item-status">
+
+                <div className="request-ticket-summary">
                   <span className={`status-badge status-${request.status.toLowerCase()}`}>
                     {formatStatus(request.status)}
                   </span>
+                  <div className="request-ticket-price">
+                    <span>Booking amount</span>
+                    <strong>
+                      {request.trip?.bookingAmount != null
+                        ? formatCurrency(request.trip.bookingAmount)
+                        : "Pending"}
+                    </strong>
+                  </div>
                 </div>
+
+                <span className="request-ticket-action">
+                  View Details
+                </span>
               </Link>
             </li>
           ))}

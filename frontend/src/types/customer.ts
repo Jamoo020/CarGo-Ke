@@ -46,6 +46,7 @@ export interface TransportRequest {
   distanceMeters?: number | null;
   estimatedDurationSeconds?: number | null;
   routePolyline?: string | null;
+  trip?: { bookingAmount: number } | null;
   status: TransportRequestStatus | string;
   createdAt: string;
   updatedAt: string;

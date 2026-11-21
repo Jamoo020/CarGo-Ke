@@ -1,1 +1,208 @@
 /* Transportation styles */
+
+:root {
+  --transport-card-background: var(--color-surface);
+  --transport-card-border: var(--color-border);
+  --transport-card-radius: var(--radius-card);
+  --transport-card-shadow: var(--shadow-card);
+  --transport-action: var(--color-accent);
+  --transport-action-hover: var(--color-accent-hover);
+  --transport-text-primary: var(--color-primary);
+  --transport-text-muted: var(--color-text-muted);
+  --transport-background: var(--color-background);
+}
+
+.request-item {
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--transport-card-radius);
+  border: 1px solid var(--transport-card-border);
+  background: var(--transport-card-background);
+  box-shadow: var(--transport-card-shadow);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.request-item:hover {
+  transform: translateY(-2px);
+  border-color: rgba(245, 158, 11, 0.32);
+  box-shadow: 0 16px 32px rgba(15, 23, 42, 0.1);
+}
+
+.request-ticket {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  text-decoration: none;
+  color: inherit;
+}
+
+.request-ticket-main {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 1rem;
+  padding: 1.15rem;
+}
+
+.request-ticket-route {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 0.8rem;
+  align-items: stretch;
+}
+
+.request-route-line {
+  display: grid;
+  grid-template-rows: 10px 1fr 10px;
+  justify-items: center;
+  align-items: center;
+  min-height: 74px;
+  padding: 4px 0;
+}
+
+.request-route-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.9);
+}
+
+.request-route-dot-pickup {
+  background: #16a34a;
+}
+
+.request-route-dot-destination {
+  background: #f97316;
+}
+
+.request-route-dash {
+  width: 0;
+  height: 100%;
+  border-left: 2px dashed #cbd5e1;
+}
+
+.request-ticket-addresses {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.request-route-stop {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.request-route-stop > span,
+.request-ticket-price > span {
+  color: var(--transport-text-muted);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.request-route-stop strong {
+  color: var(--transport-text-primary);
+  font-size: 1.02rem;
+  line-height: 1.35;
+}
+
+.request-ticket-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  color: var(--transport-text-muted);
+  font-size: 0.82rem;
+}
+
+.request-ticket-summary {
+  display: grid;
+  width: 220px;
+  flex: 0 0 220px;
+  align-content: start;
+  justify-items: end;
+  gap: 1rem;
+  padding: 1.15rem;
+  border-left: 1px solid var(--transport-card-border);
+  background: linear-gradient(180deg, #ffffff, #f8fafc);
+}
+
+.request-ticket-price {
+  display: grid;
+  gap: 0.15rem;
+  text-align: right;
+}
+
+.request-ticket-price strong {
+  color: var(--transport-text-primary);
+  font-size: clamp(1.35rem, 2vw, 1.75rem);
+  line-height: 1.1;
+  letter-spacing: -0.04em;
+}
+
+.request-ticket-action {
+  display: block;
+  width: 100%;
+  margin-top: auto;
+  padding: 0.72rem 1rem;
+  border-radius: 10px;
+  border: 0;
+  background: var(--transport-action);
+  color: var(--transport-text-primary);
+  text-align: center;
+  font-weight: 800;
+  transition: background 0.18s ease;
+}
+
+.request-ticket:hover .request-ticket-action {
+  background: var(--transport-action-hover);
+}
+
+.request-ticket .status-badge {
+  padding: 0.48rem 0.72rem;
+  font-size: 0.68rem;
+  font-weight: 900;
+}
+
+.request-ticket .status-in_transit,
+.request-ticket .status-trip_active,
+.request-ticket .status-pickup_pending,
+.request-ticket .status-pickup_inspection,
+.request-ticket .status-trip_start_pending,
+.request-ticket .status-delivery_pending {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.request-ticket .status-delivered,
+.request-ticket .status-completed,
+.request-ticket .status-confirmed,
+.request-ticket .status-booked {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.request-ticket .status-cancelled,
+.request-ticket .status-disputed {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+@media (max-width: 640px) {
+  .request-ticket {
+    flex-direction: column;
+  }
+
+  .request-ticket-summary {
+    width: 100%;
+    flex-basis: auto;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    justify-items: start;
+    border-left: 0;
+    border-top: 1px solid var(--transport-card-border);
+  }
+
+  .request-ticket-price {
+    text-align: right;
+  }
+}
