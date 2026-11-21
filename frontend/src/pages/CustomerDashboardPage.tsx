@@ -91,7 +91,7 @@ export default function CustomerDashboardPage() {
         .cgk-booking-panel {
           display: flex;
           flex-direction: column;
-          gap: 0.85rem;
+          gap: 0.55rem;
           padding: 1rem;
         }
 
@@ -99,7 +99,7 @@ export default function CustomerDashboardPage() {
           display: flex;
           align-items: center;
           gap: 0.75rem;
-          padding: 0.95rem 1rem;
+          padding: 0.78rem 1rem;
           border-radius: 16px;
           background: #f8fafc;
           border: 1px solid rgba(148, 163, 184, 0.22);
@@ -107,7 +107,7 @@ export default function CustomerDashboardPage() {
         }
 
         .cgk-route-input + .cgk-route-input {
-          margin-top: 0.25rem;
+          margin-top: 0;
         }
 
         .cgk-route-icon {
@@ -150,7 +150,10 @@ export default function CustomerDashboardPage() {
           position: relative;
           min-height: 290px;
           overflow: hidden;
-          border-radius: 26px;
+          border: 1px solid var(--color-border);
+          border-radius: var(--transport-card-radius);
+          background: var(--color-surface);
+          box-shadow: var(--transport-card-shadow);
         }
 
         .cgk-map-overlay {
@@ -257,14 +260,34 @@ export default function CustomerDashboardPage() {
         .cgk-empty-state {
           display: flex;
           flex-direction: column;
+          align-items: center;
           justify-content: center;
-          gap: 0.75rem;
+          gap: 0.55rem;
+          text-align: center;
           min-height: 120px;
           padding: 1rem;
           border: 1px dashed rgba(148, 163, 184, 0.56);
           border-radius: 18px;
           background: rgba(248, 250, 252, 0.74);
           color: #475569;
+        }
+
+        .cgk-empty-icon {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 3.25rem;
+          height: 3.25rem;
+          margin-bottom: 0.15rem;
+          border-radius: 14px;
+          background: rgba(245, 158, 11, 0.12);
+          color: var(--color-accent);
+          border: 1px solid rgba(245, 158, 11, 0.18);
+        }
+
+        .cgk-empty-icon svg {
+          width: 1.65rem;
+          height: 1.65rem;
         }
 
         .cgk-empty-title {
@@ -384,7 +407,7 @@ export default function CustomerDashboardPage() {
               />
             </div>
 
-            <Link to="/customer/requests/new" className="cgk-primary-link" style={{ marginTop: "0.25rem" }}>
+            <Link to="/customer/requests/new" className="cgk-primary-link">
               Get a transport quote
             </Link>
           </div>
@@ -414,9 +437,17 @@ export default function CustomerDashboardPage() {
             </div>
 
             <div className="cgk-empty-state">
-              <h3 className="cgk-empty-title">No active trip yet</h3>
+              <span className="cgk-empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                  <path d="M3 17h11V7H3v10Z" />
+                  <path d="M14 10h4l3 3v4h-7v-7Z" />
+                  <circle cx="7" cy="17" r="2" />
+                  <circle cx="18" cy="17" r="2" />
+                </svg>
+              </span>
+              <h3 className="cgk-empty-title">No active trips</h3>
               <p className="cgk-empty-text">
-                Once a driver is selected and your trip begins, live trip details will appear here.
+                Ready to move something? Create a request to get a quote.
               </p>
             </div>
 
