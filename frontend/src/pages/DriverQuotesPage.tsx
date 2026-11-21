@@ -154,17 +154,26 @@ export default function DriverQuotesPage({ showPendingBanner = false }: { showPe
   return (
     <div className="driver-marketplace-shell">
       <div className="stats-grid marketplace-kpis">
-        <div className="stat-card">
-          <span className="stat-label">Open jobs</span>
-          <strong>{requests.length}</strong>
+        <div className="stat-card driver-kpi-card">
+          <span className="driver-kpi-icon" aria-hidden="true">🚚</span>
+          <div>
+            <span className="stat-label">Open jobs</span>
+            <strong>{requests.length}</strong>
+          </div>
         </div>
-        <div className="stat-card">
-          <span className="stat-label">My quotes</span>
-          <strong>{quotes.length}</strong>
+        <div className="stat-card driver-kpi-card">
+          <span className="driver-kpi-icon" aria-hidden="true">🧾</span>
+          <div>
+            <span className="stat-label">My quotes</span>
+            <strong>{quotes.length}</strong>
+          </div>
         </div>
-        <div className="stat-card success">
-          <span className="stat-label">Eligibility</span>
-          <strong>{canQuote ? "Approved" : "Pending"}</strong>
+        <div className={`stat-card driver-kpi-card success ${canQuote ? "" : "driver-kpi-pending"}`}>
+          <span className="driver-kpi-icon" aria-hidden="true">{canQuote ? "✓" : "⌛"}</span>
+          <div>
+            <span className="stat-label">Eligibility</span>
+            <strong>{canQuote ? "Approved" : "Pending"}</strong>
+          </div>
         </div>
       </div>
 
@@ -200,8 +209,10 @@ export default function DriverQuotesPage({ showPendingBanner = false }: { showPe
       {!loading && error && <div className="error-box">{error}</div>}
 
       {!loading && !error && requests.length === 0 && (
-        <div className="empty-state">
-          <p>No available transport jobs right now.</p>
+        <div className="driver-empty-state" role="status">
+          <span className="driver-empty-icon" aria-hidden="true">🚚</span>
+          <strong>No available transport jobs right now</strong>
+          <p>New jobs will appear here when customers publish transport requests.</p>
         </div>
       )}
 

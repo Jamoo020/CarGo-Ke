@@ -96,14 +96,22 @@ export default function DriverWalletPage() {
       {error ? <div className="error-box">{error}</div> : null}
       {releaseMessage ? <div className="success-box">{releaseMessage}</div> : null}
 
-      <div className="detail-list" style={{ marginBottom: 24 }}>
-        <div>
-          <dt>Driver compensation credited</dt>
-          <dd>KSh {totalReleasedCompensation.toFixed(2)}</dd>
+      <div className="driver-wallet-kpis">
+        <div className="driver-wallet-kpi">
+          <span className="driver-wallet-kpi-icon" aria-hidden="true">✓</span>
+          <div>
+            <span>Available balance</span>
+            <strong>KSh {totalReleasedCompensation.toFixed(2)}</strong>
+            <small>Previously credited earnings</small>
+          </div>
         </div>
-        <div>
-          <dt>Unreleased driver compensation</dt>
-          <dd>KSh {pendingCompensation.toFixed(2)}</dd>
+        <div className="driver-wallet-kpi pending">
+          <span className="driver-wallet-kpi-icon" aria-hidden="true">⌛</span>
+          <div>
+            <span>Pending release</span>
+            <strong>KSh {pendingCompensation.toFixed(2)}</strong>
+            <small>Awaiting completion or release</small>
+          </div>
         </div>
       </div>
       <p className="status-text" style={{ marginTop: -12, marginBottom: 20 }}>
@@ -149,34 +157,52 @@ export default function DriverWalletPage() {
                   ) : null}
                 </div>
 
-                <div className="detail-list">
-                  <div>
-                    <dt>Customer payment</dt>
-                    <dd>KSh {Number(wallet.customerPaymentAmount ?? 0).toFixed(2)}</dd>
+                <div className="driver-wallet-breakdown">
+                  <div className="driver-wallet-breakdown-row">
+                    <div>
+                      <span>Trip payment</span>
+                      <strong>KSh {Number(wallet.customerPaymentAmount ?? 0).toFixed(2)}</strong>
+                    </div>
+                    <div>
+                      <span>Fuel allocated</span>
+                      <strong>KSh {Number(wallet.fuelAllocated ?? wallet.fuelBudget ?? 0).toFixed(2)}</strong>
+                    </div>
+                    <div>
+                      <span>CarGo fee</span>
+                      <strong>KSh {Number(wallet.carGoFee ?? 0).toFixed(2)}</strong>
+                    </div>
                   </div>
-                  <div>
-                    <dt>Payment status</dt>
-                    <dd>{formatStatus(wallet.trip?.payment?.status)}</dd>
+                  <div className="driver-wallet-breakdown-row">
+                    <div>
+                      <span>Driver fee</span>
+                      <strong>KSh {Number(wallet.driverFee ?? 0).toFixed(2)}</strong>
+                    </div>
+                    <div>
+                      <span>First release</span>
+                      <strong>KSh {firstReleaseAmount.toFixed(2)}</strong>
+                    </div>
+                    <div>
+                      <span>Release status</span>
+                      <strong className={legacyAccounting ? "wallet-status-schedule" : firstRelease ? "wallet-status-credited" : "wallet-status-pending"}>
+                        {legacyAccounting ? "Schedule only" : firstRelease ? "Credited" : "Pending"}
+                      </strong>
+                    </div>
                   </div>
-                  <div>
-                    <dt>Driver fee</dt>
-                    <dd>KSh {Number(wallet.driverFee ?? 0).toFixed(2)}</dd>
-                  </div>
-                  <div>
-                    <dt>Fuel allocation</dt>
-                    <dd>KSh {Number(wallet.fuelAllocated ?? wallet.fuelBudget ?? 0).toFixed(2)}</dd>
-                  </div>
-                  <div>
-                    <dt>CarGo fee</dt>
-                    <dd>KSh {Number(wallet.carGoFee ?? 0).toFixed(2)}</dd>
-                  </div>
-                  <div>
-                    <dt>{legacyAccounting ? "Calculated first installment schedule (30%)" : "First driver-fee installment (30%)"}</dt>
-                    <dd>KSh {firstReleaseAmount.toFixed(2)} · {legacyAccounting ? "Schedule only · not reconciled" : firstRelease ? "Credited" : "Pending"}</dd>
-                  </div>
-                  <div>
-                    <dt>{legacyAccounting ? "Calculated final installment schedule (70%)" : "Final driver-fee installment (70%)"}</dt>
-                    <dd>KSh {finalReleaseAmount.toFixed(2)} · {legacyAccounting ? "Schedule only · not reconciled" : finalRelease ? "Credited" : "Pending"}</dd>
+                  <div className="driver-wallet-breakdown-row">
+                    <div>
+                      <span>Final release</span>
+                      <strong>KSh {finalReleaseAmount.toFixed(2)}</strong>
+                    </div>
+                    <div>
+                      <span>Release status</span>
+                      <strong className={legacyAccounting ? "wallet-status-schedule" : finalRelease ? "wallet-status-credited" : "wallet-status-pending"}>
+                        {legacyAccounting ? "Schedule only" : finalRelease ? "Credited" : "Pending"}
+                      </strong>
+                    </div>
+                    <div>
+                      <span>Payment status</span>
+                      <strong>{formatStatus(wallet.trip?.payment?.status)}</strong>
+                    </div>
                   </div>
                   <div>
                     <dt>Unreleased driver compensation</dt>

@@ -49,18 +49,50 @@ export default function DriverTripsPage() {
         <ul className="request-list">
           {trips.map((t) => (
             <li key={t.id} className="request-item">
-              <Link to={`/driver/trips/${t.id}`} className="request-item-link">
-                <div className="request-item-main">
-                  <strong>{formatReference("trip", t.id)}</strong>
-                  <div className="request-item-route">
-                    <span>{formatLocation(t.transportRequest?.pickupAddress || t.transportRequest?.origin, t.transportRequest?.pickupLatitude, t.transportRequest?.pickupLongitude)}</span>
-                    <span className="route-arrow">→</span>
-                    <span>{formatLocation(t.transportRequest?.destinationAddress || t.transportRequest?.destination, t.transportRequest?.destinationLatitude, t.transportRequest?.destinationLongitude)}</span>
+              <Link
+                to={`/driver/trips/${t.id}`}
+                className="request-ticket"
+                aria-label={`Manage trip ${formatReference("trip", t.id)}`}
+              >
+                <div className="request-ticket-main">
+                  <div className="request-ticket-route">
+                    <div className="request-route-line" aria-hidden="true">
+                      <span className="request-route-dot request-route-dot-pickup" />
+                      <span className="request-route-dash" />
+                      <span className="request-route-dot request-route-dot-destination" />
+                    </div>
+                    <div className="request-ticket-addresses">
+                      <div className="request-route-stop">
+                        <span>Pickup</span>
+                        <strong>
+                          {formatLocation(
+                            t.transportRequest?.pickupAddress || t.transportRequest?.origin,
+                            t.transportRequest?.pickupLatitude,
+                            t.transportRequest?.pickupLongitude,
+                          )}
+                        </strong>
+                      </div>
+                      <div className="request-route-stop">
+                        <span>Destination</span>
+                        <strong>
+                          {formatLocation(
+                            t.transportRequest?.destinationAddress || t.transportRequest?.destination,
+                            t.transportRequest?.destinationLatitude,
+                            t.transportRequest?.destinationLongitude,
+                          )}
+                        </strong>
+                      </div>
+                    </div>
                   </div>
-                  <small>{formatDateTime(t.transportRequest?.travelDateTime ?? t.createdAt)}</small>
+                  <div className="request-ticket-meta">
+                    <strong>{formatReference("trip", t.id)}</strong>
+                    <span>{formatDateTime(t.transportRequest?.travelDateTime ?? t.createdAt)}</span>
+                  </div>
                 </div>
-                <div className="request-item-status">
+
+                <div className="request-ticket-summary">
                   <span className={`status-badge status-${t.status?.toLowerCase() || "pending"}`}>{formatStatus(t.status)}</span>
+                  <span className="request-ticket-action">Manage Trip</span>
                 </div>
               </Link>
             </li>
