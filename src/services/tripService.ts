@@ -268,7 +268,10 @@ export async function transitionTripStatus(
       throw new AppError("Trip status changed while applying this transition; retry the request", 409);
     }
 
-    const updated = await executor.trip.findUnique({ where: { id: tripId } });
+    const updated = await executor.trip.findUnique({
+      where: { id: tripId },
+      include: TRIP_PRESENTATION_INCLUDE,
+    });
     if (!updated) {
       throw new AppError("Trip not found", 404);
     }
