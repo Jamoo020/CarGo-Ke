@@ -284,7 +284,7 @@ export default function CreateTransportRequestPage() {
                   MAP_PROVIDER === "development" ? null : routeErrorMessage ?? null,
                 );
               }}
-              style={{ width: "100%", height: "310px", borderRadius: "16px" }}
+              style={{ width: "100%", height: "250px", borderRadius: "12px" }}
             />
 
             {pickupLocation && destinationLocation ? (
@@ -513,7 +513,8 @@ export default function CreateTransportRequestPage() {
     <>
       <style>{`
         .cgk-booking-shell {
-          width: 100%;
+          width: min(800px, 100%);
+          margin: 0 auto;
           display: flex;
           flex-direction: column;
           gap: 1.25rem;
@@ -558,10 +559,10 @@ export default function CreateTransportRequestPage() {
         }
 
         .cgk-step-pill.active {
-          background: rgba(17, 24, 39, 0.96);
-          border-color: rgba(17, 24, 39, 0.96);
-          color: #fff;
-          box-shadow: 0 12px 24px rgba(15, 23, 42, 0.14);
+          background: var(--color-accent);
+          border-color: var(--color-accent);
+          color: var(--color-primary);
+          box-shadow: 0 10px 22px rgba(245, 158, 11, 0.22);
         }
 
         .cgk-step-pill.complete {
@@ -575,11 +576,14 @@ export default function CreateTransportRequestPage() {
         }
 
         .cgk-booking-card {
-          background: rgba(255, 255, 255, 0.82);
-          border: 1px solid rgba(148, 163, 184, 0.18);
-          border-radius: 24px;
-          box-shadow: 0 18px 40px rgba(15, 23, 42, 0.06);
-          padding: 1.3rem;
+          width: 100%;
+          max-width: 800px;
+          margin: 0 auto;
+          background: var(--color-surface);
+          border: 1px solid var(--color-border);
+          border-radius: var(--radius-card);
+          box-shadow: var(--shadow-soft);
+          padding: 1.25rem;
         }
 
         .cgk-step-body {
@@ -604,9 +608,10 @@ export default function CreateTransportRequestPage() {
 
         .cgk-step-heading h2 {
           margin: 0;
-          font-size: clamp(1.5rem, 2.4vw, 2.1rem);
-          letter-spacing: -0.04em;
-          color: #0f172a;
+          font-size: clamp(1.75rem, 3vw, 2.35rem);
+          letter-spacing: -0.045em;
+          font-weight: 800;
+          color: var(--color-primary);
         }
 
         .cgk-route-grid,
@@ -668,9 +673,10 @@ export default function CreateTransportRequestPage() {
           flex-direction: column;
           gap: 0.8rem;
           padding: 1rem;
-          border-radius: 18px;
-          border: 1px solid rgba(148, 163, 184, 0.2);
-          background: rgba(248, 250, 252, 0.7);
+          border-radius: var(--radius-card);
+          border: 1px solid var(--color-border);
+          background: var(--color-surface);
+          box-shadow: var(--shadow-card);
         }
 
         .cgk-map-header {

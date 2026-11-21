@@ -12,6 +12,19 @@
   --transport-background: var(--color-background);
 }
 
+.cgk-route-grid {
+  gap: 0.85rem;
+}
+
+.cgk-route-grid > div,
+.cgk-route-grid label {
+  border: 1px solid var(--transport-card-border);
+  border-radius: var(--transport-card-radius);
+  background: var(--transport-card-background);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+  padding: 0.85rem;
+}
+
 .request-item {
   padding: 0;
   overflow: hidden;
