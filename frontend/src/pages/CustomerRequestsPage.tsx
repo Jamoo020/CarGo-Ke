@@ -140,11 +140,10 @@ export default function CustomerRequestsPage() {
                         : "Pending"}
                     </strong>
                   </div>
+                  <span className="request-ticket-action">
+                    View Details
+                  </span>
                 </div>
-
-                <span className="request-ticket-action">
-                  View Details
-                </span>
               </Link>
             </li>
           ))}

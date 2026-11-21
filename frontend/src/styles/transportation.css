@@ -32,13 +32,15 @@
   display: flex;
   align-items: stretch;
   width: 100%;
+  min-width: 0;
   text-decoration: none;
   color: inherit;
 }
 
 .request-ticket-main {
   display: grid;
-  flex: 1;
+  flex: 1 1 auto;
+  width: 100%;
   min-width: 0;
   gap: 1rem;
   padding: 1.15rem;
@@ -104,6 +106,8 @@
   color: var(--transport-text-primary);
   font-size: 1.02rem;
   line-height: 1.35;
+  white-space: normal;
+  word-break: break-word;
 }
 
 .request-ticket-meta {
@@ -116,8 +120,9 @@
 
 .request-ticket-summary {
   display: grid;
+  min-width: 220px;
   width: 220px;
-  flex: 0 0 220px;
+  flex: 0 1 220px;
   align-content: start;
   justify-items: end;
   gap: 1rem;
@@ -142,7 +147,6 @@
 .request-ticket-action {
   display: block;
   width: 100%;
-  margin-top: auto;
   padding: 0.72rem 1rem;
   border-radius: 10px;
   border: 0;
