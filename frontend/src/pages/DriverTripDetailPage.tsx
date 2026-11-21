@@ -514,6 +514,11 @@ export default function DriverTripDetailPage() {
   );
   const customerName = formatDisplayName(trip.customer?.fullName, "Customer name not provided");
   const completedTrip = trip.status === "COMPLETED";
+  const estimatedPayout = new Intl.NumberFormat("en-KE", {
+    style: "currency",
+    currency: "KES",
+    maximumFractionDigits: 0,
+  }).format(trip.driverFee);
 
   return (
     <section className="screen-card driver-trip-shell">
@@ -523,7 +528,15 @@ export default function DriverTripDetailPage() {
           <h1>{pickupAddress} → {destinationAddress}</h1>
           <p>{formatDateTime(trip.transportRequest?.travelDateTime ?? trip.createdAt)}</p>
         </div>
-        <span className={`status-badge ${routeStatusMeta.tone}`}>{routeStatusMeta.label}</span>
+        <div className="driver-trip-header-actions">
+          <span className={`status-badge driver-status-header-badge ${routeStatusMeta.tone}`}>
+            {routeStatusMeta.label}
+          </span>
+          <div className="driver-earnings-card">
+            <span>Trip earnings</span>
+            <strong>{estimatedPayout}</strong>
+          </div>
+        </div>
       </div>
 
       {locationIssue ? <div className="error-box" role="alert">{locationIssue}</div> : null}
@@ -536,7 +549,7 @@ export default function DriverTripDetailPage() {
             polyline={storedRouteIsVerified ? routePolyline : calculatedRoute?.polyline}
             route={route}
             onRouteResult={(result) => setCalculatedRoute(result)}
-            style={{ width: "100%", height: "100%", borderRadius: "24px" }}
+            style={{ width: "100%", height: "100%", borderRadius: "12px" }}
             className="driver-trip-map"
           />
         ) : (

@@ -1,44 +1,55 @@
 :root {
-  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --color-primary: #0f172a;
+  --color-primary-soft: #1e293b;
+  --color-accent: #f59e0b;
+  --color-accent-hover: #d97706;
+  --color-background: #f8fafc;
+  --color-surface: #ffffff;
+  --color-text: #0f172a;
+  --color-text-muted: #64748b;
+  --color-border: #e2e8f0;
+
+  --font-sans: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--font-sans);
   line-height: 1.5;
-  color: #101b2d;
-  background: #f4f6fa;
+  color: var(--color-text);
+  background: var(--color-background);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  --cg-navy-950: #0b1423;
-  --cg-navy-900: #101b2d;
-  --cg-navy-800: #1d2b40;
-  --cg-gold-500: #ffc247;
-  --cg-gold-600: #e5a92f;
-  --cg-page: #f4f6fa;
-  --cg-surface: #ffffff;
-  --cg-muted: #657287;
-  --cg-border: #e1e6ee;
+  --cg-navy-950: var(--color-primary);
+  --cg-navy-900: var(--color-primary);
+  --cg-navy-800: var(--color-primary-soft);
+  --cg-gold-500: var(--color-accent);
+  --cg-gold-600: var(--color-accent-hover);
+  --cg-page: var(--color-background);
+  --cg-surface: var(--color-surface);
+  --cg-muted: var(--color-text-muted);
+  --cg-border: var(--color-border);
   --navy-950: var(--cg-navy-950);
   --navy-900: var(--cg-navy-900);
   --navy-800: var(--cg-navy-800);
   --brand-green: var(--cg-navy-900);
   --brand-green-dark: var(--cg-navy-800);
-  --brand-green-soft: #fff5dc;
+  --brand-green-soft: #fffbeb;
   --green-600: #16a34a;
   --green-100: #dcfce7;
   --amber-600: #d97706;
   --amber-100: #fef3c7;
   --red-600: #dc2626;
   --red-100: #fee2e2;
-  --slate-100: #f8f9fb;
-  --slate-200: #e9edf3;
-  --slate-300: #d1d8e2;
-  --slate-500: #657287;
-  --slate-700: #3d4a5f;
-  --shadow-soft: 0 18px 40px rgba(16, 27, 45, 0.08);
-  --shadow-card: 0 10px 24px rgba(16, 27, 45, 0.06);
-  --radius-card: 18px;
+  --slate-100: #f1f5f9;
+  --slate-200: #e2e8f0;
+  --slate-300: #cbd5e1;
+  --slate-500: var(--color-text-muted);
+  --slate-700: #334155;
+  --shadow-soft: 0 18px 40px rgba(15, 23, 42, 0.08);
+  --shadow-card: 0 8px 24px rgba(15, 23, 42, 0.06);
+  --radius-card: 12px;
   --radius-control: 10px;
   --content-width: 1280px;
-  --focus-ring: 0 0 0 3px rgba(255, 194, 71, 0.3);
+  --focus-ring: 0 0 0 3px rgba(245, 158, 11, 0.28);
 }
 
 * {
@@ -55,8 +66,8 @@ html, body, #root {
 body {
   min-height: 100vh;
   background:
-    radial-gradient(circle at top left, rgba(255, 194, 71, 0.08), transparent 24%),
-    linear-gradient(180deg, #f4f6fa 0%, #f8f9fb 100%);
+    radial-gradient(circle at top left, rgba(245, 158, 11, 0.06), transparent 24%),
+    linear-gradient(180deg, var(--color-background) 0%, #f1f5f9 100%);
   color: var(--navy-900);
 }
 
@@ -73,7 +84,7 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 a:focus-visible {
-  outline: 3px solid rgba(255, 194, 71, 0.65);
+  outline: 3px solid rgba(245, 158, 11, 0.65);
   outline-offset: 2px;
 }
 
@@ -285,8 +296,8 @@ a:focus-visible {
 }
 
 .screen-card {
-  background: var(--cg-surface);
-  border: 1px solid var(--cg-border);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-soft);
   padding: 1.6rem;
@@ -470,8 +481,8 @@ a:focus-visible {
 
 .primary-button,
 .primary-link-button {
-  background: linear-gradient(135deg, #ffd064, var(--cg-gold-500));
-  color: var(--cg-navy-950);
+  background: var(--color-accent);
+  color: var(--color-primary);
   box-shadow: 0 10px 22px rgba(16, 27, 45, 0.12);
 }
 
@@ -1535,14 +1546,58 @@ textarea {
   gap: 1rem;
 }
 
+.driver-trip-header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.driver-status-header-badge {
+  min-height: 42px;
+  padding: 0.65rem 0.9rem;
+  font-size: 0.82rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.14);
+}
+
+.driver-earnings-card {
+  min-width: 150px;
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  text-align: right;
+}
+
+.driver-earnings-card span {
+  color: var(--slate-500);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.driver-earnings-card strong {
+  color: var(--color-primary);
+  font-size: 1.15rem;
+  letter-spacing: -0.03em;
+}
+
 .driver-trip-map-stage {
   position: relative;
-  height: min(72vh, 700px);
-  min-height: 420px;
-  border-radius: 26px;
+  height: min(64vh, 620px);
+  min-height: 390px;
+  border-radius: var(--radius-card);
   overflow: hidden;
-  border: 1px solid rgba(148, 163, 184, 0.18);
-  box-shadow: var(--shadow-card);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-soft);
 }
 
 .driver-trip-map {
@@ -1559,10 +1614,10 @@ textarea {
   display: grid;
   gap: 0.8rem;
   padding: 1rem;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.94);
-  border: 1px solid rgba(148, 163, 184, 0.2);
-  box-shadow: 0 24px 50px rgba(15, 23, 42, 0.18);
+  border-radius: var(--radius-card);
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid var(--color-border);
+  box-shadow: 0 18px 38px rgba(15, 23, 42, 0.16);
 }
 
 .driver-trip-card-top,
@@ -1599,6 +1654,22 @@ textarea {
 
 .driver-primary-button {
   width: 100%;
+  min-height: 52px;
+  border-radius: 12px;
+  background: var(--color-accent);
+  color: var(--color-primary);
+  font-size: 1rem;
+  font-weight: 900;
+  box-shadow: 0 12px 24px rgba(245, 158, 11, 0.24);
+  position: sticky;
+  bottom: 0.75rem;
+  z-index: 5;
+}
+
+.driver-primary-button:hover:not(:disabled) {
+  background: var(--color-accent-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 16px 28px rgba(245, 158, 11, 0.28);
 }
 
 .driver-trip-complete-panel {
@@ -2334,6 +2405,20 @@ button:disabled {
 }
 
 @media (max-width: 700px) {
+  .driver-trip-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .driver-trip-header-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .driver-earnings-card {
+    flex: 1;
+  }
+
   .page-shell {
     width: min(100% - 0.75rem, 1180px);
     margin: 0.75rem auto 9rem;
