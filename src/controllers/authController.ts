@@ -3,6 +3,7 @@ import {
   registerUser,
   createJwtToken,
   comparePassword,
+  deleteUserAccount,
   isPublicRegistrationRole,
 } from "../services/authService";
 import { findUserByEmail, findUserById, sanitizeUser } from "../services/userService";
@@ -23,7 +24,7 @@ function getAuthAuditContext(req: Request): AuthAuditRequestContext {
 
 export async function register(req: Request, res: Response, next: NextFunction) {
   try {
-    const { email, password, fullName, role } = req.body;
+    const { email, password, fullName, role, acceptedTerms } = req.body;
 
     if (!email || !password || !role) {
       throw new AppError("Missing required registration fields", 400);
@@ -33,7 +34,14 @@ export async function register(req: Request, res: Response, next: NextFunction) 
       throw new AppError("Invalid role for public registration", 400);
     }
 
-    const user = await registerUser(email, password, fullName, role, getAuthAuditContext(req));
+    const user = await registerUser(
+      email,
+      password,
+      fullName,
+      role,
+      acceptedTerms,
+      getAuthAuditContext(req),
+    );
     res.status(201).json({ data: sanitizeUser(user) });
   } catch (error) {
     if (error instanceof Error && error.message === "Email already in use") {
@@ -101,6 +109,19 @@ export async function me(req: AuthRequest, res: Response, next: NextFunction) {
     }
 
     res.status(200).json({ data: sanitizeUser(user) });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function deleteMe(req: AuthRequest, res: Response, next: NextFunction) {
+  try {
+    if (!req.user) {
+      throw new AppError("Unauthorized", 401);
+    }
+
+    await deleteUserAccount(req.user.userId);
+    res.status(204).end();
   } catch (error) {
     next(error);
   }

@@ -1,6 +1,7 @@
 import { prisma } from "../db";
+import type { PrismaTransactionClient } from "../db";
 import { AppError } from "../errors/AppError";
-import { Prisma, TripStatus, UserRole } from "@prisma/client";
+import { TripStatus, UserRole } from "@prisma/client";
 
 export interface CurrentUser {
   userId: string;
@@ -10,7 +11,7 @@ export interface CurrentUser {
 export async function isActiveRepresentativeForCustomer(
   customerId: string,
   representativeId: string,
-  tx?: Prisma.TransactionClient,
+  tx?: PrismaTransactionClient,
 ) {
   const client = tx ?? prisma;
   const link = await client.customerRepresentative.findFirst({
@@ -25,7 +26,7 @@ export async function isActiveRepresentativeForCustomer(
   return Boolean(link);
 }
 
-export async function getDriverProfileForCurrentUser(currentUser: CurrentUser, tx?: Prisma.TransactionClient) {
+export async function getDriverProfileForCurrentUser(currentUser: CurrentUser, tx?: PrismaTransactionClient) {
   const client = tx ?? prisma;
   const driver = await client.driver.findUnique({ where: { userId: currentUser.userId } });
   if (!driver) {
@@ -34,7 +35,7 @@ export async function getDriverProfileForCurrentUser(currentUser: CurrentUser, t
   return driver;
 }
 
-export async function getDriverForCurrentUser(currentUser: CurrentUser, tx?: Prisma.TransactionClient) {
+export async function getDriverForCurrentUser(currentUser: CurrentUser, tx?: PrismaTransactionClient) {
   const driver = await getDriverProfileForCurrentUser(currentUser, tx);
   if (!driver.verified || driver.verificationStatus !== "APPROVED") {
     throw new AppError("Driver is not authorized for trip actions", 403);
@@ -45,7 +46,7 @@ export async function getDriverForCurrentUser(currentUser: CurrentUser, tx?: Pri
 export async function verifyTripParticipation(
   tripId: string,
   currentUser: CurrentUser,
-  tx?: Prisma.TransactionClient,
+  tx?: PrismaTransactionClient,
 ) {
   const client = tx ?? prisma;
   const trip = await client.trip.findUnique({

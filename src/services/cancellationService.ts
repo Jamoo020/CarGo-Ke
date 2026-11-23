@@ -9,8 +9,9 @@ import {
   WalletTransactionType,
 } from "@prisma/client";
 import { prisma } from "../db";
+import type { PrismaTransactionClient } from "../db";
 import { AppError } from "../errors/AppError";
-import { calculateDriverRelease, fromCents, toCents } from "../lib/money";
+import { calculateDriverRelease, fromCents, toCents, type MoneyValue } from "../lib/money";
 import { createAdminAuditLog } from "./adminAuditService";
 import { CurrentUser, verifyTripParticipation } from "./authorizationService";
 import { createRefundTx } from "./refundService";
@@ -39,7 +40,7 @@ export async function cancelTrip(
   tripId: string,
   payload: CancellationPayload,
   currentUser: CurrentUser,
-  tx: Prisma.TransactionClient,
+  tx: PrismaTransactionClient,
 ) {
   const trip = await verifyTripParticipation(tripId, currentUser, tx);
 
@@ -100,14 +101,14 @@ type CancellationTrip = {
   transportRequestId: string;
   driverId: string;
   status: TripStatus;
-  bookingAmount: number;
-  driverFee: number;
-  fuelBudget: number | null;
-  driverAmountReleased: number;
+  bookingAmount: MoneyValue;
+  driverFee: MoneyValue;
+  fuelBudget: MoneyValue | null;
+  driverAmountReleased: MoneyValue;
 };
 
 async function getCancellationFinancials(
-  tx: Prisma.TransactionClient,
+  tx: PrismaTransactionClient,
   trip: CancellationTrip,
 ) {
   if (trip.status === TripStatus.PAYMENT_PENDING) {
@@ -158,7 +159,7 @@ async function getCancellationFinancials(
 }
 
 async function settleDriverWalletForCancellation(
-  tx: Prisma.TransactionClient,
+  tx: PrismaTransactionClient,
   trip: CancellationTrip,
   cancellationId: string,
   driverCompensationCents: number,
@@ -237,7 +238,7 @@ async function settleDriverWalletForCancellation(
 }
 
 export async function decideTripCancellationTx(
-  tx: Prisma.TransactionClient,
+  tx: PrismaTransactionClient,
   tripId: string,
   payload: CancellationDecisionPayload,
   currentUser: CurrentUser,

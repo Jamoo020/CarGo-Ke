@@ -1,11 +1,13 @@
 import { Prisma, UserRole, DisputeStatus, DisputeResolutionType, RefundStatus } from "@prisma/client";
 import { prisma } from "../db";
+import type { PrismaTransactionClient } from "../db";
 import { AppError } from "../errors/AppError";
 import { CurrentUser, verifyTripParticipation } from "./authorizationService";
 import { transitionTripStatus } from "./tripService";
 import { createRefundTx } from "./refundService";
 import { createAdminAuditLog } from "./adminAuditService";
 import { ADMIN_CAPABILITIES, assertAdminCapability } from "./adminService";
+import { fromCents, toCents } from "../lib/money";
 
 export interface CreateDisputePayload {
   description: string;
@@ -42,7 +44,7 @@ export async function createDispute(tripId: string, payload: CreateDisputePayloa
 }
 
 export async function createDisputeTx(
-  tx: Prisma.TransactionClient,
+  tx: PrismaTransactionClient,
   tripId: string,
   payload: CreateDisputePayload,
   currentUser: CurrentUser,
@@ -104,7 +106,7 @@ export async function getDisputeById(disputeId: string, currentUser: CurrentUser
   return prisma.$transaction(async (tx) => getDisputeByIdTx(tx, disputeId, currentUser));
 }
 
-export async function getDisputeByIdTx(tx: Prisma.TransactionClient, disputeId: string, currentUser: CurrentUser) {
+export async function getDisputeByIdTx(tx: PrismaTransactionClient, disputeId: string, currentUser: CurrentUser) {
   const dispute = await tx.dispute.findUnique({ where: { id: disputeId } });
   if (!dispute) {
     throw new AppError("Dispute not found", 404);
@@ -119,7 +121,7 @@ export async function updateDispute(disputeId: string, payload: UpdateDisputePay
 }
 
 export async function updateDisputeTx(
-  tx: Prisma.TransactionClient,
+  tx: PrismaTransactionClient,
   disputeId: string,
   payload: UpdateDisputePayload,
   currentUser: CurrentUser,
@@ -189,12 +191,12 @@ export async function updateDisputeTx(
       }
 
       if (data.resolutionType === DisputeResolutionType.FULL_REFUND) {
-        const alreadyRefunded = payment.refunds.reduce((sum, r) => sum + r.amount, 0);
-        const refundable = payment.amount - alreadyRefunded;
-        if (refundable <= 0) {
+        const alreadyRefundedCents = payment.refunds.reduce((sum, refund) => sum + toCents(refund.amount), 0);
+        const refundableCents = toCents(payment.amount) - alreadyRefundedCents;
+        if (refundableCents <= 0) {
           throw new AppError("Payment has already been fully refunded", 400);
         }
-        refundAmount = refundable;
+        refundAmount = fromCents(refundableCents);
       } else {
         // PARTIAL_REFUND requires resolutionAmount
         if (refundAmount === undefined) {
@@ -203,9 +205,9 @@ export async function updateDisputeTx(
         if (typeof refundAmount !== "number" || Number.isNaN(refundAmount) || refundAmount <= 0) {
           throw new AppError("resolutionAmount must be a positive number", 400);
         }
-        const alreadyRefunded = payment.refunds.reduce((sum, r) => sum + r.amount, 0);
-        const refundable = payment.amount - alreadyRefunded;
-        if (refundAmount > refundable) {
+        const alreadyRefundedCents = payment.refunds.reduce((sum, refund) => sum + toCents(refund.amount), 0);
+        const refundableCents = toCents(payment.amount) - alreadyRefundedCents;
+        if (toCents(refundAmount) > refundableCents) {
           throw new AppError("Refund amount exceeds refundable balance", 400);
         }
       }

@@ -8,9 +8,15 @@ import {
   WalletTransactionType,
 } from "@prisma/client";
 import { prisma } from "../db";
+import type { PrismaTransactionClient } from "../db";
 import { AppError } from "../errors/AppError";
 import { getDriverForCurrentUser as getDriverForCurrentUserFromAuth, verifyTripParticipation } from "./authorizationService";
-import { calculateDriverRelease, fromCents, toCents } from "../lib/money";
+import {
+  calculateDriverRelease,
+  fromCents,
+  toCents,
+  type MoneyValue,
+} from "../lib/money";
 
 export interface CurrentUser {
   userId: string;
@@ -74,7 +80,7 @@ async function verifyCustomerOrRepresentativeForTrip(tripId: string, currentUser
 }
 
 // Internal tx-based initializer used within an existing transaction
-export async function initializeTripWalletTx(tx: Prisma.TransactionClient, paymentId: string) {
+export async function initializeTripWalletTx(tx: PrismaTransactionClient, paymentId: string) {
   const payment = await tx.payment.findUnique({ where: { id: paymentId }, include: { trip: true } });
   if (!payment) throw new AppError("Payment not found", 404);
 
@@ -94,7 +100,7 @@ export async function initializeTripWalletTx(tx: Prisma.TransactionClient, payme
 
   // If wallet doesn't exist, create it
   if (!tripWallet) {
-    if ((trip.driverAmountReleased ?? 0) > 0) {
+    if (toCents(trip.driverAmountReleased ?? 0) > 0) {
       throw new AppError("Trip has historical driver credits without a wallet snapshot; reconcile before initializing", 409);
     }
 
@@ -179,15 +185,15 @@ export async function getTripWallet(tripId: string, currentUser: CurrentUser) {
 }
 
 async function releaseDriverFundsTx(
-  tx: Prisma.TransactionClient,
+  tx: PrismaTransactionClient,
   currentTrip: {
     id: string;
     driverId: string;
     status: TripStatus;
-    driverFee: number;
-    bookingAmount: number;
-    driverAmountReleased: number;
-    driverAmountRemaining: number;
+    driverFee: MoneyValue;
+    bookingAmount: MoneyValue;
+    driverAmountReleased: MoneyValue;
+    driverAmountRemaining: MoneyValue;
   },
   allowPartialRelease = true,
 ) {
@@ -442,15 +448,15 @@ export async function releaseDriverFunds(tripId: string, currentUser: CurrentUse
 }
 
 export async function releaseDriverFundsForTripStatus(
-  tx: Prisma.TransactionClient,
+  tx: PrismaTransactionClient,
   trip: {
     id: string;
     driverId: string;
     status: TripStatus;
-    driverFee: number;
-    bookingAmount: number;
-    driverAmountReleased: number;
-    driverAmountRemaining: number;
+    driverFee: MoneyValue;
+    bookingAmount: MoneyValue;
+    driverAmountReleased: MoneyValue;
+    driverAmountRemaining: MoneyValue;
   },
 ) {
   return releaseDriverFundsTx(tx, trip, true);

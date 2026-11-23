@@ -1,5 +1,5 @@
-import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
+import type { PrismaTransactionClient } from "../db";
 
 export interface CreateAuditLogParams {
   actorId: string | null;
@@ -12,7 +12,7 @@ export interface CreateAuditLogParams {
   reason?: string | null;
   result?: string | null;
   metadata?: Record<string, unknown> | null;
-  tx?: Prisma.TransactionClient;
+  tx?: PrismaTransactionClient;
 }
 
 export interface CreateAdminAuditParams extends Omit<CreateAuditLogParams, "actorId"> {

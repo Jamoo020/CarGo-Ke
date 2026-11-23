@@ -1,4 +1,5 @@
 import { prisma } from "../db";
+import type { PrismaTransactionClient } from "../db";
 import { AppError } from "../errors/AppError";
 import { InspectionType, Prisma, TripStatus, UserRole } from "@prisma/client";
 import { CurrentUser, getDriverForCurrentUser, verifyTripParticipation } from "./authorizationService";
@@ -159,7 +160,7 @@ export async function transitionTripStatus(
   action: string,
   currentUser: CurrentUser,
   payload?: any,
-  tx?: Prisma.TransactionClient,
+  tx?: PrismaTransactionClient,
 ) {
   if (!Object.prototype.hasOwnProperty.call(TRANSITION_ACTIONS, action)) {
     throw new AppError("Invalid trip transition action", 400);
@@ -202,7 +203,7 @@ export async function transitionTripStatus(
     }
   }
 
-  const executeTransition = async (executor: Prisma.TransactionClient) => {
+  const executeTransition = async (executor: PrismaTransactionClient) => {
     const pendingCancellation = await executor.cancellation.findUnique({
       where: { pendingTripId: tripId },
       select: { id: true },

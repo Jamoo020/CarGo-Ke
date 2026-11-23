@@ -4,7 +4,11 @@ import { AppError } from "../errors/AppError";
 
 export function validateRegistration(req: Request, res: Response, next: NextFunction) {
   const body = req.body ?? {};
-  const { email, password, role, fullName } = body;
+  const { email, password, role, fullName, acceptedTerms } = body;
+  if (acceptedTerms !== true) {
+    return next(new AppError("You must accept the Privacy Policy to register", 400));
+  }
+
   if (!email || !password || !role) {
     return next(new AppError("email, password, and role are required", 400));
   }

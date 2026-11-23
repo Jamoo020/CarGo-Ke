@@ -1,7 +1,8 @@
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
+import { randomBytes } from "node:crypto";
 import { prisma } from "../db";
-import { DriverVerificationStatus, UserRole } from "@prisma/client";
+import { AccountStatus, DriverVerificationStatus, UserRole } from "@prisma/client";
 import { config } from "../config";
 import { AppError } from "../errors/AppError";
 import { validateRegistrationInput } from "../authValidation";
@@ -39,8 +40,13 @@ export async function registerUser(
   password: string,
   fullName: string | undefined,
   role: PublicRegistrationRole,
+  acceptedTerms: boolean,
   requestContext?: AuthAuditRequestContext,
 ) {
+  if (acceptedTerms !== true) {
+    throw new AppError("You must accept the Privacy Policy to register", 400);
+  }
+
   if (!isPublicRegistrationRole(role)) {
     throw new AppError("Invalid role for public registration", 400);
   }
@@ -59,6 +65,7 @@ export async function registerUser(
   }
 
   const passwordHash = await hashPassword(validatedInput.password);
+  const consentGivenAt = new Date();
 
   return prisma.$transaction(async (tx) => {
     const createdUser = await tx.user.create({
@@ -67,6 +74,8 @@ export async function registerUser(
         passwordHash,
         fullName: validatedInput.fullName,
         role,
+        consentGivenAt,
+        consentVersion: "v1.0",
       },
     });
 
@@ -90,6 +99,24 @@ export async function registerUser(
 
     return createdUser;
   });
+}
+
+export async function deleteUserAccount(userId: string) {
+  const passwordHash = await hashPassword(randomBytes(32).toString("hex"));
+  const result = await prisma.user.updateMany({
+    where: { id: userId, deletedAt: null },
+    data: {
+      deletedAt: new Date(),
+      email: `deleted_${userId}@cargoke.com`,
+      fullName: "Deleted User",
+      passwordHash,
+      accountStatus: AccountStatus.DEACTIVATED,
+    },
+  });
+
+  if (result.count !== 1) {
+    throw new AppError("User not found or already deleted", 404);
+  }
 }
 
 export function createJwtToken(payload: AuthPayload) {

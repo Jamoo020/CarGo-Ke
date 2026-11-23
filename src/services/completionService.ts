@@ -1,8 +1,10 @@
 import { Prisma, DisputeStatus, PaymentStatus, RefundStatus, TripStatus, UserRole } from "@prisma/client";
 import { prisma } from "../db";
+import type { PrismaTransactionClient } from "../db";
 import { AppError } from "../errors/AppError";
 import { CurrentUser, verifyTripParticipation } from "./authorizationService";
 import { releaseDriverFundsForTripStatus } from "./walletService";
+import { toCents, type MoneyValue } from "../lib/money";
 
 const COMPLETION_TRIP_INCLUDE: Prisma.TripInclude = {
   transportRequest: { include: { vehicleDetail: true } },
@@ -10,11 +12,11 @@ const COMPLETION_TRIP_INCLUDE: Prisma.TripInclude = {
   driver: { include: { user: { select: { fullName: true } } } },
 };
 
-function toMinorUnits(value: number) {
-  return Math.round((value + Number.EPSILON) * 100);
+function toMinorUnits(value: MoneyValue) {
+  return toCents(value);
 }
 
-function getTripForCompletionResponse(tx: Prisma.TransactionClient, tripId: string) {
+function getTripForCompletionResponse(tx: PrismaTransactionClient, tripId: string) {
   return tx.trip.findUnique({
     where: { id: tripId },
     include: COMPLETION_TRIP_INCLUDE,
@@ -35,7 +37,7 @@ function getConfirmationField(role: UserRole) {
 }
 
 export async function confirmTripCompletionTx(
-  tx: Prisma.TransactionClient,
+  tx: PrismaTransactionClient,
   tripId: string,
   currentUser: CurrentUser,
 ) {

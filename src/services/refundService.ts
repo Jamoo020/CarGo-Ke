@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import crypto from "crypto";
 import { prisma } from "../db";
+import type { PrismaTransactionClient } from "../db";
 import { AppError } from "../errors/AppError";
 import {
   LedgerDirection,
@@ -10,7 +11,7 @@ import {
   UserRole,
 } from "@prisma/client";
 import { CurrentUser, verifyTripParticipation } from "./authorizationService";
-import { toCents } from "../lib/money";
+import { fromCents, toCents } from "../lib/money";
 
 export interface RefundPayload {
   amount: number;
@@ -22,7 +23,7 @@ export async function createRefund(tripId: string, payload: RefundPayload, curre
 }
 
 export async function createRefundTx(
-  tx: Prisma.TransactionClient,
+  tx: PrismaTransactionClient,
   tripId: string,
   payload: RefundPayload,
   currentUser: CurrentUser,
@@ -68,16 +69,16 @@ export async function createRefundTx(
     return existingRequest;
   }
 
-  const alreadyRefunded = payment.refunds
+  const alreadyRefundedCents = payment.refunds
     .filter((refund) => refund.status !== RefundStatus.FAILED)
-    .reduce((sum, refund) => sum + refund.amount, 0);
-  const refundableAmount = payment.amount - alreadyRefunded;
+    .reduce((sum, refund) => sum + toCents(refund.amount), 0);
+  const refundableAmountCents = toCents(payment.amount) - alreadyRefundedCents;
 
-  if (refundableAmount <= 0) {
+  if (refundableAmountCents <= 0) {
     throw new AppError("Payment has already been fully refunded", 400);
   }
 
-  if (amount > refundableAmount) {
+  if (toCents(amount) > refundableAmountCents) {
     throw new AppError("Refund amount exceeds refundable balance", 400);
   }
 
@@ -91,7 +92,9 @@ export async function createRefundTx(
 
   const updatedTripWalletCount = await tx.tripWallet.updateMany({
     where: { id: tripWallet.id, refundAmount: tripWallet.refundAmount },
-    data: { refundAmount: tripWallet.refundAmount + amount },
+    data: {
+      refundAmount: fromCents(toCents(tripWallet.refundAmount) + toCents(amount)),
+    },
   });
 
   if (updatedTripWalletCount.count !== 1) {

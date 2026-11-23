@@ -1,7 +1,14 @@
 import { prisma } from "../db";
 import { AppError } from "../errors/AppError";
 import { TripStatus, UserRole } from "@prisma/client";
-import { calculateCarGoFee, calculateDriverRelease, fromCents, toCents } from "../lib/money";
+import {
+  calculateCarGoFee,
+  calculateDriverRelease,
+  fromCents,
+  toCents,
+  toMoneyNumber,
+  type MoneyValue,
+} from "../lib/money";
 
 const ACTIVE_REPRESENTATIVE_STATUS = "ACTIVE";
 const DRIVER_VERIFIED_STATUS = true;
@@ -20,9 +27,11 @@ export function roundCurrency(value: number) {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
-export function calculateTripFinancials(driverFee: number, fuelBudget: number = 0) {
-  const normalizedDriverFee = Number.isFinite(driverFee) ? Math.max(0, driverFee) : 0;
-  const normalizedFuelBudget = Number.isFinite(fuelBudget) ? Math.max(0, fuelBudget) : 0;
+export function calculateTripFinancials(driverFee: MoneyValue, fuelBudget: MoneyValue = 0) {
+  const driverFeeNumber = toMoneyNumber(driverFee);
+  const fuelBudgetNumber = toMoneyNumber(fuelBudget);
+  const normalizedDriverFee = Number.isFinite(driverFeeNumber) ? Math.max(0, driverFeeNumber) : 0;
+  const normalizedFuelBudget = Number.isFinite(fuelBudgetNumber) ? Math.max(0, fuelBudgetNumber) : 0;
   const safeDriverFee = toCents(normalizedDriverFee);
   const safeFuelBudget = toCents(normalizedFuelBudget);
   const { subtotalCents, carGoFeeCents, bookingAmountCents } = calculateCarGoFee(
@@ -207,7 +216,7 @@ export async function listQuotesForTransportRequest(
     throw new AppError("Transport request not found", 404);
   }
 
-  const withQuoteFinancials = <T extends { amount: number; fuelBudget?: number | null }>(quote: T) => {
+  const withQuoteFinancials = <T extends { amount: MoneyValue; fuelBudget?: MoneyValue | null }>(quote: T) => {
     const financials = calculateTripFinancials(quote.amount, quote.fuelBudget ?? 0);
     return {
       ...quote,

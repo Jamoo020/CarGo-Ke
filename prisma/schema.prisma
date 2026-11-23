@@ -14,6 +14,9 @@ model User {
   fullName                    String?
   role                        UserRole
   accountStatus               AccountStatus            @default(ACTIVE)
+  consentGivenAt              DateTime?
+  consentVersion              String?
+  deletedAt                   DateTime?
   createdAt                   DateTime                 @default(now())
   updatedAt                   DateTime                 @updatedAt
   transportRequests           TransportRequest[]       @relation("CustomerRequests")
@@ -237,8 +240,8 @@ model DriverQuote {
   transportRequestId String
   driver             Driver           @relation(fields: [driverId], references: [id])
   driverId           String
-  amount             Float
-  fuelBudget         Float            @default(0)
+  amount             Decimal          @db.Decimal(18, 2)
+  fuelBudget         Decimal          @default(0) @db.Decimal(18, 2)
   message            String?
   status             String           @default("PENDING")
   createdAt          DateTime         @default(now())
@@ -258,19 +261,19 @@ model Trip {
   vehicleDetail              VehicleDetail    @relation(fields: [vehicleDetailId], references: [id])
   vehicleDetailId            String
   status                     TripStatus       @default(REQUESTED)
-  bookingAmount              Float
-  driverFee                  Float
-  fuelBudget                 Float?
-  carGoFee                   Float?
-  driverAmountReleased       Float            @default(0)
-  driverAmountRemaining      Float            @default(0)
+  bookingAmount              Decimal          @db.Decimal(18, 2)
+  driverFee                  Decimal          @db.Decimal(18, 2)
+  fuelBudget                 Decimal?         @db.Decimal(18, 2)
+  carGoFee                   Decimal?         @db.Decimal(18, 2)
+  driverAmountReleased       Decimal          @default(0) @db.Decimal(18, 2)
+  driverAmountRemaining      Decimal          @default(0) @db.Decimal(18, 2)
   driverCompletionConfirmedAt   DateTime?
   driverCompletionConfirmedById String?
   customerCompletionConfirmedAt DateTime?
   customerCompletionConfirmedById String?
   driverCompletionConfirmedBy User?            @relation("DriverCompletionConfirmedBy", fields: [driverCompletionConfirmedById], references: [id], onDelete: SetNull)
   customerCompletionConfirmedBy User?          @relation("CustomerCompletionConfirmedBy", fields: [customerCompletionConfirmedById], references: [id], onDelete: SetNull)
-  refundAmount               Float            @default(0)
+  refundAmount               Decimal          @default(0) @db.Decimal(18, 2)
   createdAt                  DateTime         @default(now())
   updatedAt                  DateTime         @updatedAt
   payment                    Payment?
@@ -370,20 +373,20 @@ model TripWallet {
   id                    String              @id @default(uuid())
   trip                  Trip                @relation(fields: [tripId], references: [id])
   tripId                String              @unique
-  customerPaymentAmount Float
-  refundAmount          Float               @default(0)
-  driverFee             Float               @default(0)
-  fuelBudget            Float               @default(0)
-  carGoFee              Float               @default(0)
-  driverAmountReleased  Float               @default(0)
-  driverAmountRemaining Float               @default(0)
-  driverCompensationReleased  Float          @default(0)
-  driverCompensationRemaining Float          @default(0)
+  customerPaymentAmount Decimal             @db.Decimal(18, 2)
+  refundAmount          Decimal             @default(0) @db.Decimal(18, 2)
+  driverFee             Decimal             @default(0) @db.Decimal(18, 2)
+  fuelBudget            Decimal             @default(0) @db.Decimal(18, 2)
+  carGoFee              Decimal             @default(0) @db.Decimal(18, 2)
+  driverAmountReleased  Decimal             @default(0) @db.Decimal(18, 2)
+  driverAmountRemaining Decimal             @default(0) @db.Decimal(18, 2)
+  driverCompensationReleased  Decimal       @default(0) @db.Decimal(18, 2)
+  driverCompensationRemaining Decimal       @default(0) @db.Decimal(18, 2)
   releaseAccountingVersion    Int             @default(2)
-  fuelAllocated         Float                @default(0)
-  fuelSpent             Float                @default(0)
-  fuelPending           Float                @default(0)
-  fuelRemaining         Float                @default(0)
+  fuelAllocated         Decimal              @default(0) @db.Decimal(18, 2)
+  fuelSpent             Decimal              @default(0) @db.Decimal(18, 2)
+  fuelPending           Decimal              @default(0) @db.Decimal(18, 2)
+  fuelRemaining         Decimal              @default(0) @db.Decimal(18, 2)
   fuelAccountingStatus  String               @default("RESTRICTED")
   createdAt             DateTime            @default(now())
   updatedAt             DateTime            @updatedAt
@@ -394,9 +397,9 @@ model DriverWallet {
   id               String              @id @default(uuid())
   driver           Driver              @relation("DriverWalletToDriver", fields: [driverId], references: [id])
   driverId         String              @unique
-  availableBalance Float               @default(0)
-  pendingBalance   Float               @default(0)
-  totalEarned      Float               @default(0)
+  availableBalance Decimal              @default(0) @db.Decimal(18, 2)
+  pendingBalance   Decimal              @default(0) @db.Decimal(18, 2)
+  totalEarned      Decimal              @default(0) @db.Decimal(18, 2)
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
   transactions     WalletTransaction[]
@@ -416,7 +419,7 @@ model WalletTransaction {
   refund         Refund?               @relation("RefundTransactions", fields: [refundId], references: [id])
   refundId       String?
   type           WalletTransactionType
-  amount         Float
+  amount         Decimal               @db.Decimal(18, 2)
   note           String?
   createdAt      DateTime              @default(now())
 
@@ -447,7 +450,7 @@ model Payment {
   tripId                    String              @unique
   customer                  User                @relation(fields: [customerId], references: [id])
   customerId                String
-  amount                    Float
+  amount                    Decimal             @db.Decimal(18, 2)
   status                    PaymentStatus       @default(PENDING)
   providerReference         String?             @unique
   providerCallbackReference String?             @unique
@@ -464,7 +467,7 @@ model PaymentAttempt {
   tripId                    String
   payment                   Payment?             @relation(fields: [paymentId], references: [id], onDelete: SetNull)
   paymentId                 String?
-  amount                    Float
+  amount                    Decimal              @db.Decimal(18, 2)
   status                    PaymentAttemptStatus @default(PENDING)
   providerReference         String?              @unique
   providerCallbackReference String?              @unique
@@ -486,7 +489,7 @@ model Refund {
   customer           User                @relation("UserRefunds", fields: [customerId], references: [id])
   customerId         String
   walletTransactions WalletTransaction[] @relation("RefundTransactions")
-  amount             Float
+  amount             Decimal              @db.Decimal(18, 2)
   status             RefundStatus        @default(PENDING)
   reason             String?
   createdAt          DateTime            @default(now())
@@ -505,7 +508,7 @@ model Cancellation {
   statusBefore    TripStatus
   statusAfter     TripStatus         @default(CANCELLED)
   status          CancellationStatus @default(REQUESTED)
-  refundAmount    Float              @default(0)
+  refundAmount    Decimal            @default(0) @db.Decimal(18, 2)
   reviewedBy      User?              @relation("CancellationReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
   reviewedById    String?
   reviewedAt      DateTime?
@@ -530,7 +533,7 @@ model Dispute {
   priority          DisputePriority?
   status            DisputeStatus          @default(OPEN)
   resolutionType    DisputeResolutionType?
-  resolutionAmount  Float?
+  resolutionAmount  Decimal?         @db.Decimal(18, 2)
   resolutionSummary String?
   resolvedAt        DateTime?
   createdAt         DateTime               @default(now())

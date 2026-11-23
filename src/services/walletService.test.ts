@@ -1,5 +1,6 @@
 import { TripStatus, UserRole, WalletTransactionType } from "@prisma/client";
 import { prisma } from "../db";
+import { toMoneyNumber } from "../lib/money";
 import { getDriverForCurrentUser, verifyTripParticipation } from "./authorizationService";
 import { getTripWallet, initializeTripWallet, releaseDriverFunds } from "./walletService";
 
@@ -381,7 +382,7 @@ describe("transaction-safe driver fund releases", () => {
       releaseDriverFunds("trip-2", driverUser),
     ]);
 
-    expect(results.map((result) => result.amount).sort((a, b) => a - b)).toEqual([30, 60]);
+    expect(results.map((result) => toMoneyNumber(result.amount)).sort((a, b) => a - b)).toEqual([30, 60]);
     expect(harness.driverBalances.availableBalance).toBe(110);
     expect(harness.driverBalances.totalEarned).toBe(110);
   });

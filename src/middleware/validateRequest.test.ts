@@ -72,6 +72,7 @@ describe("registration and login validation", () => {
       password: "passphrase",
       fullName: "  Jane Doe  ",
       role: "CUSTOMER",
+      acceptedTerms: true,
     });
 
     expect(next).toHaveBeenCalledWith();
@@ -82,27 +83,41 @@ describe("registration and login validation", () => {
   it.each([
     {
       scenario: "invalid email",
-      body: { email: "a", password: "passphrase", role: "CUSTOMER" },
+      body: { email: "a", password: "passphrase", role: "CUSTOMER", acceptedTerms: true },
     },
     {
       scenario: "email over 254 characters",
-      body: { email: `${"a".repeat(243)}@example.com`, password: "passphrase", role: "CUSTOMER" },
+      body: { email: `${"a".repeat(243)}@example.com`, password: "passphrase", role: "CUSTOMER", acceptedTerms: true },
     },
     {
       scenario: "short password",
-      body: { email: "person@example.com", password: "short", role: "CUSTOMER" },
+      body: { email: "person@example.com", password: "short", role: "CUSTOMER", acceptedTerms: true },
     },
     {
       scenario: "password over 72 UTF-8 bytes",
-      body: { email: "person@example.com", password: "x".repeat(73), role: "CUSTOMER" },
+      body: { email: "person@example.com", password: "x".repeat(73), role: "CUSTOMER", acceptedTerms: true },
     },
     {
       scenario: "blank full name",
-      body: { email: "person@example.com", password: "passphrase", fullName: "   ", role: "CUSTOMER" },
+      body: { email: "person@example.com", password: "passphrase", fullName: "   ", role: "CUSTOMER", acceptedTerms: true },
     },
   ])("rejects registration with $scenario", ({ body }) => {
     const { next } = runAuthValidation(validateRegistration, body);
     expect(next.mock.calls[0]?.[0]).toMatchObject({ statusCode: 400 });
+  });
+
+  it.each([undefined, false, "true"])("requires explicit acceptance of the Privacy Policy (%s)", (acceptedTerms) => {
+    const { next } = runAuthValidation(validateRegistration, {
+      email: "person@example.com",
+      password: "passphrase",
+      role: "CUSTOMER",
+      acceptedTerms,
+    });
+
+    expect(next.mock.calls[0]?.[0]).toMatchObject({
+      statusCode: 400,
+      message: "You must accept the Privacy Policy to register",
+    });
   });
 
   it("allows a shorter legacy password on login and trims the email", () => {

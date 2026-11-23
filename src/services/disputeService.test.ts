@@ -10,6 +10,7 @@ import { assertAdminCapability } from "./adminService";
 import { verifyTripParticipation } from "./authorizationService";
 import { createRefundTx } from "./refundService";
 import { updateDisputeTx } from "./disputeService";
+import type { PrismaTransactionClient } from "../db";
 
 jest.mock("../db", () => ({
   prisma: {},
@@ -66,7 +67,7 @@ describe("dispute refund calculations", () => {
         update: disputeUpdate,
       },
       payment: { findUnique: paymentFindUnique },
-    } as unknown as Prisma.TransactionClient;
+    } as unknown as PrismaTransactionClient;
     const admin = { userId: "admin-1", role: UserRole.ADMIN };
 
     await updateDisputeTx(

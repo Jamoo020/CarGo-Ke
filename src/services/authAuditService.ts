@@ -1,5 +1,5 @@
-import { Prisma } from "@prisma/client";
 import { createAuditLog } from "./adminAuditService";
+import type { PrismaTransactionClient } from "../db";
 
 export type AuthAuditAction =
   | "LOGIN_SUCCESS"
@@ -18,7 +18,7 @@ interface CreateAuthAuditEventParams {
   emailAttempted: string;
   reason?: string | null;
   requestContext?: AuthAuditRequestContext;
-  tx?: Prisma.TransactionClient;
+  tx?: PrismaTransactionClient;
 }
 
 export async function createAuthAuditEvent(params: CreateAuthAuditEventParams) {

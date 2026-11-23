@@ -1,6 +1,7 @@
 import express from "express";
 import { config } from "./config";
 import authRoutes from "./routes/authRoutes";
+import usersRoutes from "./routes/usersRoutes";
 import transportRequestRoutes from "./routes/transportRequestRoutes";
 import quoteRoutes from "./routes/quoteRoutes";
 import paymentRoutes from "./routes/paymentRoutes";
@@ -63,6 +64,7 @@ app.use((req, _res, next) => {
   next();
 });
 app.use("/api/auth", authRoutes);
+app.use("/api/users", usersRoutes);
 app.use("/api/transport-requests", transportRequestRoutes);
 app.use("/api", quoteRoutes);
 app.use("/api", paymentRoutes);

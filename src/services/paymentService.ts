@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
+import type { PrismaTransactionClient } from "../db";
 import { AppError } from "../errors/AppError";
 import {
   LedgerDirection,
@@ -108,7 +109,7 @@ export function resolveMockPaymentStatus(providerReference?: string): PaymentSta
 }
 
 async function finalizePaymentStatus(
-  tx: Prisma.TransactionClient,
+  tx: PrismaTransactionClient,
   attempt: PaymentAttemptWithPayment,
   status: PaymentStatus,
   callbackReference?: string,
@@ -296,7 +297,10 @@ export async function processProviderPaymentCallback(
     throw new AppError("Provider reference mismatch", 400);
   }
 
-  if (payload.amount !== attempt.amount || payload.amount !== payment.amount) {
+  if (
+    toCents(payload.amount) !== toCents(attempt.amount) ||
+    toCents(payload.amount) !== toCents(payment.amount)
+  ) {
     throw new AppError("Payment amount mismatch", 400);
   }
 
