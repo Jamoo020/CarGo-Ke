@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import DriverWalletPage from "../pages/DriverWalletPage";
 
@@ -49,8 +49,16 @@ describe("DriverWalletPage installment schedule", () => {
 
     renderWalletPage();
 
-    expect(await screen.findByText("KSh 450.17 · Pending")).toBeInTheDocument();
-    expect(screen.getByText("KSh 1050.38 · Pending")).toBeInTheDocument();
+    expect(await screen.findByText("First release")).toBeInTheDocument();
+    const firstReleaseRow = screen.getByText("First release").closest(".driver-wallet-breakdown-row");
+    const finalReleaseRow = screen.getByText("Final release").closest(".driver-wallet-breakdown-row");
+
+    expect(firstReleaseRow).not.toBeNull();
+    expect(finalReleaseRow).not.toBeNull();
+    expect(within(firstReleaseRow!).getByText("KSh 450.17")).toBeInTheDocument();
+    expect(within(firstReleaseRow!).getByText("Pending")).toBeInTheDocument();
+    expect(within(finalReleaseRow!).getByText("KSh 1050.38")).toBeInTheDocument();
+    expect(within(finalReleaseRow!).getByText("Pending")).toBeInTheDocument();
   });
 
   it("labels calculated legacy installment values as unreconciled schedule only", async () => {
@@ -71,9 +79,17 @@ describe("DriverWalletPage installment schedule", () => {
 
     renderWalletPage();
 
-    expect(await screen.findByText("Calculated first installment schedule (30%)")).toBeInTheDocument();
-    expect(screen.getByText("KSh 450.17 · Schedule only · not reconciled")).toBeInTheDocument();
+    expect(await screen.findByText("First release")).toBeInTheDocument();
+    const firstReleaseRow = screen.getByText("First release").closest(".driver-wallet-breakdown-row");
+    const finalReleaseRow = screen.getByText("Final release").closest(".driver-wallet-breakdown-row");
+
+    expect(firstReleaseRow).not.toBeNull();
+    expect(finalReleaseRow).not.toBeNull();
+    expect(within(firstReleaseRow!).getByText("KSh 450.17")).toBeInTheDocument();
+    expect(within(firstReleaseRow!).getByText("Schedule only")).toBeInTheDocument();
+    expect(within(finalReleaseRow!).getByText("KSh 1050.38")).toBeInTheDocument();
+    expect(within(finalReleaseRow!).getByText("Schedule only")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(/historical release accounting/i);
-    expect(screen.queryByText("KSh 450.17 · Credited")).not.toBeInTheDocument();
+    expect(within(firstReleaseRow!).queryByText("Credited")).not.toBeInTheDocument();
   });
 });
