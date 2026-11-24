@@ -29,6 +29,7 @@ import TripTrackPage from "../pages/TripTrackPage";
 import PublicLayout from "../components/public/PublicLayout";
 import PublicHomePage from "../pages/PublicHomePage";
 import PublicInfoPage from "../pages/PublicInfoPage";
+import PrivacyPolicyPage from "../pages/PrivacyPolicyPage";
 import AuthLayout from "../components/auth/AuthLayout";
 import ForgotPasswordPage from "../pages/ForgotPasswordPage";
 import ResetPasswordPage from "../pages/ResetPasswordPage";
@@ -44,7 +45,6 @@ const publicInfoRoutes = [
   "/business",
   "/support",
   "/contact",
-  "/privacy",
   "/terms",
 ];
 
@@ -53,6 +53,7 @@ export default function AppRoutes() {
     <Routes>
       <Route element={<PublicLayout />}>
         <Route path="/" element={<PublicHomePage />} />
+        <Route path="/privacy" element={<PrivacyPolicyPage />} />
         {publicInfoRoutes.map((path) => (
           <Route
             key={path}
