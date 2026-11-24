@@ -9,6 +9,7 @@ import {
   processProviderPaymentCallback,
   simulateMockMpesaSuccess,
 } from "../services/paymentService";
+import { handleB2cResult, handleB2cTimeout } from "../services/mpesaRefundService";
 import { AppError } from "../errors/AppError";
 import { verifyPaymentWebhookSignature, getPaymentWebhookPayloadRaw, PAYMENT_WEBHOOK_SIGNATURE_HEADER } from "../services/paymentProvider";
 
@@ -73,6 +74,24 @@ export async function mpesaPaymentCallback(req: AuthRequest, res: Response, next
     }
 
     await handleMpesaCallback(stkCallback);
+    res.status(200).json({ ResultCode: 0, ResultDesc: "Callback accepted" });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function mpesaB2cResultCallback(req: AuthRequest, res: Response, next: NextFunction) {
+  try {
+    await handleB2cResult(req.body);
+    res.status(200).json({ ResultCode: 0, ResultDesc: "Callback accepted" });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function mpesaB2cTimeoutCallback(req: AuthRequest, res: Response, next: NextFunction) {
+  try {
+    await handleB2cTimeout(req.body);
     res.status(200).json({ ResultCode: 0, ResultDesc: "Callback accepted" });
   } catch (error) {
     next(error);

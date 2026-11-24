@@ -1,4 +1,4 @@
-import { DisputeStatus, PaymentStatus, TripStatus, UserRole } from "@prisma/client";
+import { DisputeStatus, PaymentStatus, RefundStatus, TripStatus, UserRole } from "@prisma/client";
 import { prisma } from "../db";
 import { verifyTripParticipation } from "./authorizationService";
 import { releaseDriverFundsForTripStatus } from "./walletService";
@@ -29,6 +29,7 @@ function setupCompletionHarness(options: {
   paymentStatus?: PaymentStatus;
   disputeStatus?: DisputeStatus | null;
   cancellationPending?: boolean;
+  pendingRefundStatus?: RefundStatus;
   hasDeliveryInspection?: boolean;
   failRelease?: boolean;
   driverConfirmationId?: string | null;
@@ -80,7 +81,9 @@ function setupCompletionHarness(options: {
       findUnique: jest.fn(async () => options.disputeStatus ? { status: options.disputeStatus } : null),
     },
     refund: {
-      findFirst: jest.fn(async () => null),
+      findFirst: jest.fn(async () =>
+        options.pendingRefundStatus ? { status: options.pendingRefundStatus } : null,
+      ),
     },
     payment: {
       findUnique: jest.fn(async () => ({ status: options.paymentStatus ?? PaymentStatus.CONFIRMED, amount: 23_540 })),
@@ -160,6 +163,15 @@ describe("independent trip completion confirmations", () => {
     await expect(
       confirmTripCompletionTx(harness.tx as never, "trip-1", driver),
     ).rejects.toBeTruthy();
+    expect(mockedRelease).not.toHaveBeenCalled();
+  });
+
+  it("holds completion while an M-Pesa refund is timed out for reconciliation", async () => {
+    const harness = setupCompletionHarness({ pendingRefundStatus: RefundStatus.TIMEOUT });
+
+    await expect(
+      confirmTripCompletionTx(harness.tx as never, "trip-1", driver),
+    ).rejects.toMatchObject({ statusCode: 409 });
     expect(mockedRelease).not.toHaveBeenCalled();
   });
 

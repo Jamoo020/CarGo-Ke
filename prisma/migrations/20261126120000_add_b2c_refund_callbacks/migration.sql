@@ -1,0 +1,4 @@
+ALTER TYPE "RefundStatus" ADD VALUE 'TIMEOUT';
+
+ALTER TABLE "LedgerEntry"
+ADD COLUMN "settledAt" TIMESTAMP(3);

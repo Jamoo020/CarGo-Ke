@@ -116,6 +116,7 @@ enum RefundStatus {
   PENDING
   COMPLETED
   FAILED
+  TIMEOUT
 }
 
 enum DisputeStatus {
@@ -457,6 +458,7 @@ model LedgerEntry {
   direction      LedgerDirection
   description    String
   referenceId    String?
+  settledAt      DateTime?
   createdAt      DateTime         @default(now())
   idempotencyKey String           @unique
 

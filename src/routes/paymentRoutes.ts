@@ -5,6 +5,8 @@ import {
   confirmPayment,
   getPaymentById,
   getPaymentForTrip,
+  mpesaB2cResultCallback,
+  mpesaB2cTimeoutCallback,
   mpesaPaymentCallback,
   paymentWebhook,
   simulateMockPaymentSuccess,
@@ -31,6 +33,8 @@ router.post(
   simulateMockPaymentSuccess,
 );
 router.post("/payments/mpesa-callback", paymentWebhookRateLimiter, mpesaPaymentCallback);
+router.post("/payments/mpesa-b2c-result", paymentWebhookRateLimiter, mpesaB2cResultCallback);
+router.post("/payments/mpesa-b2c-timeout", paymentWebhookRateLimiter, mpesaB2cTimeoutCallback);
 router.post("/payments/webhook", paymentWebhookRateLimiter, paymentWebhook);
 router.get("/payments/:paymentId", authenticate, getPaymentById);
 router.get("/trips/:tripId/payments", authenticate, getPaymentForTrip);

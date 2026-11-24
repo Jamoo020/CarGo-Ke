@@ -97,10 +97,13 @@ export async function confirmTripCompletionTx(
   }
 
   const pendingRefund = await tx.refund.findFirst({
-    where: { tripId, status: { in: [RefundStatus.PENDING, RefundStatus.COMPLETED] } },
+    where: {
+      tripId,
+      status: { in: [RefundStatus.PENDING, RefundStatus.COMPLETED, RefundStatus.TIMEOUT] },
+    },
   });
   if (pendingRefund) {
-    throw new AppError("Completion is held while a refund is pending or completed", 409);
+    throw new AppError("Completion is held while a refund is pending, timed out, or completed", 409);
   }
 
   const payment = await tx.payment.findUnique({ where: { tripId } });
