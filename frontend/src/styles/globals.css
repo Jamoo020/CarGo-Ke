@@ -2734,7 +2734,17 @@ button:disabled {
   color: var(--color-text);
 }
 
+.public-info-page.terms-of-service-container {
+  min-height: 70vh;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
 .privacy-policy-container .privacy-policy-hero {
+  padding: clamp(2.5rem, 6vw, 4.5rem) max(1.25rem, calc((100vw - 800px) / 2));
+}
+
+.terms-of-service-container .terms-of-service-hero {
   padding: clamp(2.5rem, 6vw, 4.5rem) max(1.25rem, calc((100vw - 800px) / 2));
 }
 
@@ -2742,7 +2752,12 @@ button:disabled {
   max-width: 800px;
 }
 
-.privacy-policy-meta {
+.terms-of-service-container .terms-of-service-hero h1 {
+  max-width: 800px;
+}
+
+.privacy-policy-meta,
+.terms-of-service-meta {
   font-size: 0.9rem !important;
 }
 
@@ -2752,7 +2767,20 @@ button:disabled {
   padding: 1.5rem 0 4rem;
 }
 
+.terms-of-service-container .terms-of-service-body {
+  width: min(800px, calc(100% - 2.5rem));
+  margin: 0 auto;
+  padding: 1.5rem 0 4rem;
+}
+
 .privacy-policy-container .privacy-section {
+  grid-template-columns: 2.5rem minmax(0, 1fr);
+  gap: 1rem;
+  padding: 1.5rem 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.terms-of-service-container .terms-section {
   grid-template-columns: 2.5rem minmax(0, 1fr);
   gap: 1rem;
   padding: 1.5rem 0;
@@ -2772,7 +2800,27 @@ button:disabled {
   font-weight: 800;
 }
 
+.terms-of-service-container .terms-section > span {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border-radius: 50%;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
 .privacy-policy-container .privacy-section h2 {
+  margin: 0 0 0.75rem;
+  color: var(--color-primary);
+  font-size: 1.35rem;
+  line-height: 1.3;
+}
+
+.terms-of-service-container .terms-section h2 {
   margin: 0 0 0.75rem;
   color: var(--color-primary);
   font-size: 1.35rem;
@@ -2785,14 +2833,26 @@ button:disabled {
   font-size: 1rem;
 }
 
+.terms-of-service-container .terms-section h3 {
+  margin: 1.25rem 0 0.35rem;
+  color: var(--color-primary-soft);
+  font-size: 1rem;
+}
+
 .privacy-policy-container .privacy-section p,
-.privacy-policy-container .privacy-policy-list {
+.privacy-policy-container .privacy-policy-list,
+.terms-of-service-container .terms-section p,
+.terms-of-service-container .terms-list {
   color: var(--color-text-muted);
   font-size: 0.95rem;
   line-height: 1.75;
 }
 
 .privacy-policy-container .privacy-section p {
+  margin: 0.65rem 0 0;
+}
+
+.terms-of-service-container .terms-section p {
   margin: 0.65rem 0 0;
 }
 
@@ -2807,12 +2867,27 @@ button:disabled {
   padding-left: 1.25rem;
 }
 
+.terms-of-service-container .terms-list {
+  display: grid;
+  gap: 0.65rem;
+  padding-left: 1.25rem;
+}
+
 @media (max-width: 600px) {
   .privacy-policy-container .privacy-policy-body {
     width: calc(100% - 2rem);
   }
 
+  .terms-of-service-container .terms-of-service-body {
+    width: calc(100% - 2rem);
+  }
+
   .privacy-policy-container .privacy-section {
+    grid-template-columns: 2rem minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+
+  .terms-of-service-container .terms-section {
     grid-template-columns: 2rem minmax(0, 1fr);
     gap: 0.75rem;
   }
