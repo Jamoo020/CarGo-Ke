@@ -5,6 +5,7 @@ import { AppError } from "../errors/AppError";
 import { CurrentUser, verifyTripParticipation } from "./authorizationService";
 import { transitionTripStatus } from "./tripService";
 import { createRefundTx } from "./refundService";
+import { initiateApprovedMpesaRefund } from "./mpesaRefundService";
 import { createAdminAuditLog } from "./adminAuditService";
 import { ADMIN_CAPABILITIES, assertAdminCapability } from "./adminService";
 import { fromCents, toCents } from "../lib/money";
@@ -117,7 +118,14 @@ export async function getDisputeByIdTx(tx: PrismaTransactionClient, disputeId: s
 }
 
 export async function updateDispute(disputeId: string, payload: UpdateDisputePayload, currentUser: CurrentUser) {
-  return prisma.$transaction(async (tx) => updateDisputeTx(tx, disputeId, payload, currentUser));
+  const refundIds: string[] = [];
+  const dispute = await prisma.$transaction(async (tx) =>
+    updateDisputeTx(tx, disputeId, payload, currentUser, refundIds),
+  );
+  for (const refundId of refundIds) {
+    await initiateApprovedMpesaRefund(refundId);
+  }
+  return dispute;
 }
 
 export async function updateDisputeTx(
@@ -125,6 +133,7 @@ export async function updateDisputeTx(
   disputeId: string,
   payload: UpdateDisputePayload,
   currentUser: CurrentUser,
+  refundIds: string[] = [],
 ) {
   if (currentUser.role !== UserRole.ADMIN) {
     throw new AppError("Only admins can resolve disputes", 403);
@@ -213,7 +222,15 @@ export async function updateDisputeTx(
       }
 
       // Create refund via refundService within current transaction
-      await createRefundTx(tx, dispute.tripId, { amount: refundAmount!, reason: payload.resolutionSummary ?? "Dispute resolution refund" }, currentUser);
+      const refund = await createRefundTx(
+        tx,
+        dispute.tripId,
+        { amount: refundAmount!, reason: payload.resolutionSummary ?? "Dispute resolution refund" },
+        currentUser,
+      );
+      if (refund.status === RefundStatus.PENDING) {
+        refundIds.push(refund.id);
+      }
       data.resolutionAmount = refundAmount;
     }
 

@@ -90,6 +90,22 @@ enum PaymentAttemptStatus {
   FAILED
 }
 
+enum MpesaInitiationStatus {
+  NOT_STARTED
+  SUBMITTING
+  SUBMITTED
+  UNKNOWN
+}
+
+enum MpesaPayoutStatus {
+  NOT_STARTED
+  SUBMITTING
+  SUBMITTED
+  UNKNOWN
+  COMPLETED
+  FAILED
+}
+
 enum CancellationStatus {
   REQUESTED
   APPROVED
@@ -151,6 +167,7 @@ enum LedgerEventType {
   DRIVER_RELEASE_FINAL
   DRIVER_CANCELLATION_COMP
   REFUND_ISSUED
+  PLATFORM_ROUNDING_ADJUSTMENT
 }
 
 enum LedgerDirection {
@@ -473,6 +490,11 @@ model PaymentAttempt {
   status                    PaymentAttemptStatus @default(PENDING)
   providerReference         String?              @unique
   providerCallbackReference String?              @unique
+  mpesaCheckoutRequestId    String?              @unique
+  mpesaMerchantRequestId    String?
+  mpesaAmount               Int?
+  mpesaInitiationStatus     MpesaInitiationStatus @default(NOT_STARTED)
+  payerPhone                String?
   failureReason             String?
   createdAt                 DateTime             @default(now())
   updatedAt                 DateTime             @updatedAt
@@ -494,6 +516,13 @@ model Refund {
   amount             Decimal              @db.Decimal(18, 2)
   status             RefundStatus        @default(PENDING)
   reason             String?
+  mpesaConversationId          String?   @unique
+  mpesaOriginatorConversationId String?   @unique
+  mpesaReceiptNumber           String?   @unique
+  mpesaAmount                  Int?
+  mpesaResultCode              Int?
+  mpesaFailureReason           String?
+  mpesaPayoutStatus            MpesaPayoutStatus @default(NOT_STARTED)
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
 }

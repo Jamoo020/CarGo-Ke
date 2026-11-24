@@ -2,6 +2,35 @@ import "dotenv/config";
 
 export type RuntimeEnvironment = "development" | "test" | "production";
 export type PaymentMode = "live" | "mock";
+export type MpesaEnvironment = "sandbox" | "production";
+
+export interface MpesaConfig {
+  consumerKey: string;
+  consumerSecret: string;
+  passkey: string;
+  shortcode: string;
+  callbackUrl: string;
+  environment: MpesaEnvironment;
+  initiatorName: string;
+  securityCredential: string;
+  b2cResultUrl: string;
+  b2cTimeoutUrl: string;
+}
+
+export function getMpesaLiveRefundsEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  const name = "MPESA_LIVE_REFUNDS_ENABLED";
+  const value = env[name];
+  if (value === undefined) {
+    return false;
+  }
+  if (value.toLowerCase() === "true") {
+    return true;
+  }
+  if (value.toLowerCase() === "false") {
+    return false;
+  }
+  throw new Error(`${name} must be either true or false`);
+}
 
 function getEnvVar(name: string): string {
   const value = process.env[name];
@@ -74,7 +103,86 @@ export interface AppConfig {
   socketAllowedOrigins: string[];
   paymentMode: PaymentMode;
   paymentProviderCurrency: string;
+  mpesaLiveRefundsEnabled: boolean;
+  mpesa: MpesaConfig | null;
   googleMapsApiKey?: string;
+}
+
+const MPESA_REQUIRED_ENV_VARS = [
+  "MPESA_CONSUMER_KEY",
+  "MPESA_CONSUMER_SECRET",
+  "MPESA_PASSKEY",
+  "MPESA_SHORTCODE",
+  "MPESA_CALLBACK_URL",
+  "MPESA_ENVIRONMENT",
+  "MPESA_INITIATOR_NAME",
+  "MPESA_SECURITY_CREDENTIAL",
+  "MPESA_B2C_RESULT_URL",
+  "MPESA_B2C_TIMEOUT_URL",
+] as const;
+
+function getRequiredMpesaEnvVar(name: (typeof MPESA_REQUIRED_ENV_VARS)[number], env: NodeJS.ProcessEnv): string {
+  const value = env[name]?.trim();
+  if (!value) {
+    throw new Error(`Missing required environment variable: ${name}`);
+  }
+  return value;
+}
+
+function validateMpesaCallbackUrl(name: string, value: string, runtimeEnvironment: RuntimeEnvironment): void {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`${name} must be a valid absolute URL`);
+  }
+
+  if (runtimeEnvironment === "production" && url.protocol !== "https:") {
+    throw new Error(`${name} must use HTTPS in production`);
+  }
+}
+
+export function getMpesaConfiguration(
+  paymentMode: PaymentMode,
+  runtimeEnvironment: RuntimeEnvironment,
+  env: NodeJS.ProcessEnv,
+): MpesaConfig | null {
+  if (paymentMode === "mock") {
+    return null;
+  }
+
+  const mpesaEnvironment = getRequiredMpesaEnvVar("MPESA_ENVIRONMENT", env);
+  if (mpesaEnvironment !== "sandbox" && mpesaEnvironment !== "production") {
+    throw new Error("MPESA_ENVIRONMENT must be either sandbox or production");
+  }
+  if (runtimeEnvironment === "production" && mpesaEnvironment !== "production") {
+    throw new Error("MPESA_ENVIRONMENT must be production in production");
+  }
+
+  const callbackUrl = getRequiredMpesaEnvVar("MPESA_CALLBACK_URL", env);
+  const b2cResultUrl = getRequiredMpesaEnvVar("MPESA_B2C_RESULT_URL", env);
+  const b2cTimeoutUrl = getRequiredMpesaEnvVar("MPESA_B2C_TIMEOUT_URL", env);
+  validateMpesaCallbackUrl("MPESA_CALLBACK_URL", callbackUrl, runtimeEnvironment);
+  validateMpesaCallbackUrl("MPESA_B2C_RESULT_URL", b2cResultUrl, runtimeEnvironment);
+  validateMpesaCallbackUrl("MPESA_B2C_TIMEOUT_URL", b2cTimeoutUrl, runtimeEnvironment);
+
+  const shortcode = getRequiredMpesaEnvVar("MPESA_SHORTCODE", env);
+  if (!/^\d+$/.test(shortcode)) {
+    throw new Error("MPESA_SHORTCODE must contain only digits");
+  }
+
+  return {
+    consumerKey: getRequiredMpesaEnvVar("MPESA_CONSUMER_KEY", env),
+    consumerSecret: getRequiredMpesaEnvVar("MPESA_CONSUMER_SECRET", env),
+    passkey: getRequiredMpesaEnvVar("MPESA_PASSKEY", env),
+    shortcode,
+    callbackUrl,
+    environment: mpesaEnvironment,
+    initiatorName: getRequiredMpesaEnvVar("MPESA_INITIATOR_NAME", env),
+    securityCredential: getRequiredMpesaEnvVar("MPESA_SECURITY_CREDENTIAL", env),
+    b2cResultUrl,
+    b2cTimeoutUrl,
+  };
 }
 
 export function isValidProductionPaymentWebhookSecret(secret: string): boolean {
@@ -124,9 +232,12 @@ export function validateProductionEnvironment(
   if (!isValidProductionPaymentWebhookSecret(env.PAYMENT_WEBHOOK_SECRET ?? "")) {
     throw new Error("PAYMENT_WEBHOOK_SECRET must be configured with at least 32 characters in production");
   }
+
+  getMpesaConfiguration("live", environment, env);
 }
 
 const environment = getRuntimeEnvironment();
+const paymentMode = getPaymentMode(environment, process.env);
 
 export const config: AppConfig = {
   port: Number(getOptionalEnvVar("PORT", "4000")),
@@ -134,8 +245,10 @@ export const config: AppConfig = {
   jwtSecret: getEnvVar("JWT_SECRET"),
   environment,
   socketAllowedOrigins: getSocketAllowedOrigins(environment),
-  paymentMode: getPaymentMode(environment, process.env),
+  paymentMode,
   paymentProviderCurrency: getOptionalEnvVar("PAYMENT_PROVIDER_CURRENCY", "KES").trim().toUpperCase(),
+  mpesaLiveRefundsEnabled: getMpesaLiveRefundsEnabled(process.env),
+  mpesa: getMpesaConfiguration(paymentMode, environment, process.env),
   googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY,
 };
 

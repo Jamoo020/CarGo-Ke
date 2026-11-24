@@ -3,6 +3,7 @@ import {
   LedgerDirection,
   LedgerEventType,
   PaymentStatus,
+  RefundStatus,
   Prisma,
   TripStatus,
   UserRole,
@@ -15,6 +16,7 @@ import { calculateDriverRelease, fromCents, toCents, type MoneyValue } from "../
 import { createAdminAuditLog } from "./adminAuditService";
 import { CurrentUser, verifyTripParticipation } from "./authorizationService";
 import { createRefundTx } from "./refundService";
+import { initiateApprovedMpesaRefund } from "./mpesaRefundService";
 
 export interface CancellationPayload {
   reason: string;
@@ -242,6 +244,7 @@ export async function decideTripCancellationTx(
   tripId: string,
   payload: CancellationDecisionPayload,
   currentUser: CurrentUser,
+  refundIds: string[] = [],
 ) {
   if (currentUser.role !== UserRole.ADMIN) {
     throw new AppError("Only admins may decide trip cancellations", 403);
@@ -302,7 +305,7 @@ export async function decideTripCancellationTx(
   const financials = await getCancellationFinancials(tx, trip);
   const refundAmount = fromCents(financials.refundCents);
   if (financials.refundCents > 0) {
-    await createRefundTx(
+    const refund = await createRefundTx(
       tx,
       tripId,
       {
@@ -311,6 +314,9 @@ export async function decideTripCancellationTx(
       },
       currentUser,
     );
+    if (refund.status === RefundStatus.PENDING) {
+      refundIds.push(refund.id);
+    }
   }
 
   const driverSettlement = await settleDriverWalletForCancellation(
@@ -378,10 +384,15 @@ export async function decideTripCancellation(
   payload: CancellationDecisionPayload,
   currentUser: CurrentUser,
 ) {
-  return prisma.$transaction(
-    (tx) => decideTripCancellationTx(tx, tripId, payload, currentUser),
+  const refundIds: string[] = [];
+  const cancellation = await prisma.$transaction(
+    (tx) => decideTripCancellationTx(tx, tripId, payload, currentUser, refundIds),
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
   );
+  for (const refundId of refundIds) {
+    await initiateApprovedMpesaRefund(refundId);
+  }
+  return cancellation;
 }
 
 export async function getPendingCancellation(tripId: string) {

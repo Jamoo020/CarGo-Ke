@@ -1,4 +1,6 @@
 import {
+  getMpesaConfiguration,
+  getMpesaLiveRefundsEnabled,
   getRuntimeEnvironment,
   isValidProductionPaymentWebhookSecret,
   validateProductionEnvironment,
@@ -44,6 +46,16 @@ describe("production configuration validation", () => {
     PAYMENT_PROVIDER_CURRENCY: "KES",
     PAYMENT_WEBHOOK_SECRET: "w".repeat(32),
     SOCKET_ALLOWED_ORIGINS: "https://cargo.example",
+    MPESA_ENVIRONMENT: "production",
+    MPESA_CONSUMER_KEY: "consumer-key",
+    MPESA_CONSUMER_SECRET: "consumer-secret",
+    MPESA_PASSKEY: "passkey",
+    MPESA_SHORTCODE: "123456",
+    MPESA_CALLBACK_URL: "https://cargo.example/api/payments/mpesa-callback",
+    MPESA_INITIATOR_NAME: "initiator",
+    MPESA_SECURITY_CREDENTIAL: "credential",
+    MPESA_B2C_RESULT_URL: "https://cargo.example/api/payments/mpesa-b2c-result",
+    MPESA_B2C_TIMEOUT_URL: "https://cargo.example/api/payments/mpesa-b2c-timeout",
   };
 
   it("requires a strong JWT secret and webhook secret", () => {
@@ -60,6 +72,18 @@ describe("production configuration validation", () => {
         PAYMENT_WEBHOOK_SECRET: undefined,
       }),
     ).toThrow("PAYMENT_WEBHOOK_SECRET must be configured");
+  });
+
+  describe("M-Pesa configuration", () => {
+    it("does not require Daraja credentials in mock mode", () => {
+      expect(getMpesaConfiguration("mock", "development", {})).toBeNull();
+    });
+
+    it("requires Daraja credentials in live mode", () => {
+      expect(() => getMpesaConfiguration("live", "development", {})).toThrow(
+        "Missing required environment variable: MPESA_ENVIRONMENT",
+      );
+    });
   });
 
   it("requires explicit live payment mode, currency, and HTTPS socket origins", () => {
@@ -101,5 +125,14 @@ describe("production configuration validation", () => {
     expect(() =>
       validateProductionEnvironment("production", validProductionEnvironment),
     ).not.toThrow();
+  });
+
+  it("keeps live M-Pesa refunds disabled by default and validates explicit values", () => {
+    expect(getMpesaLiveRefundsEnabled({})).toBe(false);
+    expect(getMpesaLiveRefundsEnabled({ MPESA_LIVE_REFUNDS_ENABLED: "true" })).toBe(true);
+    expect(getMpesaLiveRefundsEnabled({ MPESA_LIVE_REFUNDS_ENABLED: "false" })).toBe(false);
+    expect(() => getMpesaLiveRefundsEnabled({ MPESA_LIVE_REFUNDS_ENABLED: "yes" })).toThrow(
+      "MPESA_LIVE_REFUNDS_ENABLED must be either true or false",
+    );
   });
 });

@@ -7,7 +7,7 @@ import {
   cancelTransportRequest,
   getTrips,
   createPayment,
-  confirmPayment,
+  simulateMockMpesaSuccess,
   getTripPayment,
   createDispute,
 } from "../lib/customer";
@@ -82,6 +82,7 @@ export default function TransportRequestDetailPage() {
   const [quotes, setQuotes] = useState<TransportRequestQuoteWithFinancials[]>([]);
   const [trip, setTrip] = useState<Trip | null>(null);
   const [payment, setPayment] = useState<Payment | null>(null);
+  const [payerPhone, setPayerPhone] = useState("");
   const [dispute, setDispute] = useState<Dispute | null>(null);
   const [disputeDescription, setDisputeDescription] = useState("");
   const [disputeCategory, setDisputeCategory] = useState<DisputeCategory>("PAYMENT");
@@ -258,15 +259,23 @@ export default function TransportRequestDetailPage() {
       return;
     }
 
+    if (paymentMethod.type !== "MPESA" || !paymentMethod.phoneNumber) {
+      setPaymentError("M-Pesa is the only supported payment method. Enter your M-Pesa phone number.");
+      return;
+    }
+
+    setPayerPhone(paymentMethod.phoneNumber);
     setPaymentError(null);
     setPaymentSuccess(null);
     setIsPaying(true);
     setShowPaymentMethodSelector(false);
 
     try {
-      const paymentResponse = await createPayment(trip.id);
+      const paymentResponse = await createPayment(trip.id, {
+        payerPhone: paymentMethod.phoneNumber,
+      });
       setPayment(paymentResponse.data.payment);
-      setPaymentSuccess("Payment record created. Awaiting trusted provider confirmation.");
+      setPaymentSuccess("Payment request initiated. Awaiting trusted provider confirmation.");
     } catch (caughtError) {
       const apiError = caughtError as ApiError;
       let message = apiError.error ?? "Failed to initiate payment.";
@@ -296,23 +305,9 @@ export default function TransportRequestDetailPage() {
     setIsConfirmingPayment(true);
 
     try {
-      let providerReference = payment.providerReference ?? null;
-      if (!providerReference && trip?.id) {
-        const paymentResponse = await createPayment(trip.id);
-        setPayment(paymentResponse.data.payment);
-        providerReference = paymentResponse.data.attempt.providerReference ?? null;
-      }
-      if (!providerReference) {
-        setPaymentError("Payment attempt reference is unavailable. Please retry payment.");
-        return;
-      }
-
-      const confirmedPayment = await confirmPayment(payment.id, {
-        providerReference,
-        providerCallbackReference: `dev-confirm-${Date.now()}`,
-      });
+      const confirmedPayment = await simulateMockMpesaSuccess(payment.id);
       setPayment(confirmedPayment.data);
-      setPaymentSuccess("Simulation successful. The backend is processing the payment confirmation.");
+      setPaymentSuccess("Mock M-Pesa payment verified via STK status query.");
       if (trip?.id) {
         await discoverTrip(requestId ?? trip.transportRequestId ?? trip.id);
       }
@@ -1178,7 +1173,7 @@ export default function TransportRequestDetailPage() {
                                   disabled={isConfirmingPayment}
                                   style={{ marginTop: "0.75rem" }}
                                 >
-                                  {isConfirmingPayment ? "Processing simulation…" : "Simulate Successful Payment"}
+                                  {isConfirmingPayment ? "Processing simulation…" : "Simulate M-Pesa Success"}
                                 </button>
                               ) : null}
                             </>
@@ -1210,7 +1205,10 @@ export default function TransportRequestDetailPage() {
                   {showPaymentMethodSelector && (
                     <PaymentMethodSelector
                       onSelect={(method) => handleCreatePayment(method)}
-                      onCancel={() => setShowPaymentMethodSelector(false)}
+                      onCancel={() => {
+                        setPayerPhone("");
+                        setShowPaymentMethodSelector(false);
+                      }}
                       isLoading={isPaying}
                     />
                   )}

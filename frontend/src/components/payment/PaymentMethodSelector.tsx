@@ -5,6 +5,7 @@ export interface PaymentMethod {
   name: string;
   type: "MPESA" | "CARD" | "BANK_TRANSFER";
   icon: string;
+  phoneNumber?: string;
 }
 
 interface PaymentMethodSelectorProps {
@@ -64,7 +65,7 @@ export default function PaymentMethodSelector({
       const normalizedPhone = cleanedPhone.startsWith("0") ? `254${cleanedPhone.slice(1)}` : cleanedPhone;
       onSelect({
         ...selectedMethod,
-        id: `mpesa_${normalizedPhone}`,
+        phoneNumber: normalizedPhone,
       });
     }
   };

@@ -10,10 +10,17 @@ import {
   UserRole,
   PaymentStatus,
   PaymentAttemptStatus,
+  MpesaInitiationStatus,
 } from "@prisma/client";
 import { initializeTripWalletTx } from "./walletService";
 import { config } from "../config";
 import { calculateCarGoFee, toCents } from "../lib/money";
+import {
+  initiateStkPush,
+  normalizeMpesaPhoneNumber,
+  queryStkPushStatus,
+  roundMpesaAmount,
+} from "./darajaClient";
 
 export interface CurrentUser {
   userId: string;
@@ -34,6 +41,8 @@ export interface ProviderPaymentCallbackPayload {
 type PaymentAttemptWithPayment = Prisma.PaymentAttemptGetPayload<{
   include: { payment: { include: { trip: true } } };
 }>;
+type PaymentRecord = Prisma.PaymentGetPayload<{}>;
+type PaymentAttemptRecord = Prisma.PaymentAttemptGetPayload<{}>;
 
 async function isActiveRepresentativeForCustomer(customerId: string, representativeId: string) {
   const link = await prisma.customerRepresentative.findFirst({
@@ -114,6 +123,7 @@ async function finalizePaymentStatus(
   status: PaymentStatus,
   callbackReference?: string,
   failureReason?: string,
+  providerReceivedAmountCents?: number,
 ) {
   const payment = attempt.payment;
   if (!payment || !attempt.providerReference || payment.providerReference !== attempt.providerReference) {
@@ -164,6 +174,11 @@ async function finalizePaymentStatus(
   }
 
   if (status === PaymentStatus.CONFIRMED) {
+    const receivedAmountCents = providerReceivedAmountCents ?? toCents(payment.amount);
+    if (!Number.isSafeInteger(receivedAmountCents) || receivedAmountCents <= 0) {
+      throw new AppError("Provider payment amount is invalid", 400);
+    }
+
     if (payment.trip.status !== TripStatus.PAYMENT_PENDING) {
       throw new AppError("Trip is not awaiting payment confirmation", 400);
     }
@@ -220,13 +235,27 @@ async function finalizePaymentStatus(
       data: {
         tripId: payment.tripId,
         eventType: LedgerEventType.PAYMENT_RECEIVED,
-        amountCents: toCents(payment.amount),
+        amountCents: receivedAmountCents,
         direction: LedgerDirection.INFLOW,
         description: "Customer booking payment received",
         referenceId: payment.id,
         idempotencyKey: `payment:${payment.id}:received`,
       },
     });
+    const roundingDifferenceCents = receivedAmountCents - toCents(payment.amount);
+    if (roundingDifferenceCents !== 0) {
+      await tx.ledgerEntry.create({
+        data: {
+          tripId: payment.tripId,
+          eventType: LedgerEventType.PLATFORM_ROUNDING_ADJUSTMENT,
+          amountCents: Math.abs(roundingDifferenceCents),
+          direction: roundingDifferenceCents > 0 ? LedgerDirection.OUTFLOW : LedgerDirection.INFLOW,
+          description: "Platform absorbs M-Pesa whole-shilling rounding",
+          referenceId: payment.id,
+          idempotencyKey: `payment:${payment.id}:mpesa-rounding`,
+        },
+      });
+    }
     await tx.ledgerEntry.create({
       data: {
         tripId: payment.tripId,
@@ -338,7 +367,288 @@ export async function processProviderPaymentCallback(
   }
 }
 
-export async function createTripPayment(tripId: string, currentUser: CurrentUser) {
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
+function getStkMetadataValue(metadata: unknown, name: string): unknown {
+  const record = asRecord(metadata);
+  const items = record?.Item;
+  if (!Array.isArray(items)) {
+    return undefined;
+  }
+  const match = items.map(asRecord).find((item) => item?.Name === name);
+  return match?.Value;
+}
+
+async function processMpesaCallback(payload: unknown, allowMock: boolean) {
+  if (
+    config.paymentMode !== "live" &&
+    !(allowMock && config.paymentMode === "mock" && config.environment !== "production")
+  ) {
+    throw new AppError("Daraja callbacks are disabled in mock payment mode", 403);
+  }
+
+  const callback = asRecord(payload);
+  if (!callback) {
+    throw new AppError("Invalid M-Pesa callback payload", 400);
+  }
+  const checkoutRequestId = callback?.CheckoutRequestID;
+  const merchantRequestId = callback?.MerchantRequestID;
+  const rawResultCode = callback?.ResultCode;
+  const resultCode =
+    (typeof rawResultCode === "number" ||
+      (typeof rawResultCode === "string" && rawResultCode.trim() !== ""))
+      ? Number(rawResultCode)
+      : Number.NaN;
+  const resultDescription =
+    typeof callback?.ResultDesc === "string" && callback.ResultDesc.trim()
+      ? callback.ResultDesc.trim()
+      : "M-Pesa transaction failed";
+
+  if (
+    typeof checkoutRequestId !== "string" ||
+    !checkoutRequestId.trim() ||
+    typeof merchantRequestId !== "string" ||
+    !merchantRequestId.trim() ||
+    !Number.isSafeInteger(resultCode)
+  ) {
+    throw new AppError("Invalid M-Pesa callback payload", 400);
+  }
+
+  const attempt = await prisma.paymentAttempt.findUnique({
+    where: { mpesaCheckoutRequestId: checkoutRequestId },
+    include: { payment: { include: { trip: true } } },
+  });
+  if (!attempt?.payment || !attempt.mpesaMerchantRequestId) {
+    throw new AppError("M-Pesa payment attempt not found", 404);
+  }
+  if (merchantRequestId !== attempt.mpesaMerchantRequestId) {
+    throw new AppError("M-Pesa merchant request reference mismatch", 400);
+  }
+
+  const isSuccessful = resultCode === 0;
+  let receiptNumber: string | undefined;
+  if (isSuccessful) {
+    const callbackAmount = Number(getStkMetadataValue(callback.CallbackMetadata, "Amount"));
+    const callbackPhoneValue = getStkMetadataValue(callback.CallbackMetadata, "PhoneNumber");
+    const callbackPhone =
+      typeof callbackPhoneValue === "number" || typeof callbackPhoneValue === "string"
+        ? normalizeMpesaPhoneNumber(String(callbackPhoneValue))
+        : "";
+    const callbackReceipt = getStkMetadataValue(callback.CallbackMetadata, "MpesaReceiptNumber");
+
+    if (
+      !Number.isSafeInteger(callbackAmount) ||
+      attempt.mpesaAmount === null ||
+      callbackAmount !== attempt.mpesaAmount ||
+      !attempt.payerPhone ||
+      callbackPhone !== attempt.payerPhone ||
+      typeof callbackReceipt !== "string" ||
+      !callbackReceipt.trim()
+    ) {
+      throw new AppError("M-Pesa callback amount, phone, or receipt does not match the attempt", 400);
+    }
+    receiptNumber = callbackReceipt.trim();
+
+    if (
+      attempt.status === PaymentAttemptStatus.SUCCESS &&
+      attempt.payment.status === PaymentStatus.CONFIRMED &&
+      attempt.providerCallbackReference === receiptNumber
+    ) {
+      return attempt.payment;
+    }
+  } else if (
+    attempt.status === PaymentAttemptStatus.FAILED &&
+    attempt.payment.status === PaymentStatus.FAILED &&
+    attempt.failureReason === resultDescription
+  ) {
+    return attempt.payment;
+  }
+
+  if (
+    attempt.status !== PaymentAttemptStatus.PENDING ||
+    attempt.mpesaInitiationStatus !== MpesaInitiationStatus.SUBMITTED ||
+    attempt.mpesaAmount === null
+  ) {
+    throw new AppError("M-Pesa payment attempt is not awaiting a callback", 409);
+  }
+  const settledMpesaAmount = attempt.mpesaAmount;
+
+  const providerStatus = await queryStkPushStatus(checkoutRequestId);
+  if (
+    providerStatus.checkoutRequestId !== checkoutRequestId ||
+    (providerStatus.merchantRequestId &&
+      providerStatus.merchantRequestId !== attempt.mpesaMerchantRequestId) ||
+    providerStatus.resultCode !== resultCode
+  ) {
+    throw new AppError("M-Pesa status query did not confirm the callback result", 409);
+  }
+
+  try {
+    return await prisma.$transaction(
+      (tx) =>
+        finalizePaymentStatus(
+          tx,
+          attempt,
+          isSuccessful ? PaymentStatus.CONFIRMED : PaymentStatus.FAILED,
+          receiptNumber,
+          isSuccessful ? undefined : resultDescription,
+          isSuccessful ? settledMpesaAmount * 100 : undefined,
+        ),
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      (error.code === "P2002" || error.code === "P2034")
+    ) {
+      const currentAttempt = await prisma.paymentAttempt.findUnique({
+        where: { id: attempt.id },
+        include: { payment: { include: { trip: true } } },
+      });
+      if (
+        currentAttempt?.payment &&
+        currentAttempt.status === (isSuccessful ? PaymentAttemptStatus.SUCCESS : PaymentAttemptStatus.FAILED) &&
+        currentAttempt.payment.status === (isSuccessful ? PaymentStatus.CONFIRMED : PaymentStatus.FAILED) &&
+        (isSuccessful
+          ? currentAttempt.providerCallbackReference === receiptNumber
+          : currentAttempt.failureReason === resultDescription)
+      ) {
+        return currentAttempt.payment;
+      }
+      throw new AppError("M-Pesa callback conflicted with another payment update", 409);
+    }
+    throw error;
+  }
+}
+
+export async function handleMpesaCallback(payload: unknown) {
+  return processMpesaCallback(payload, false);
+}
+
+export async function simulateMockMpesaSuccess(paymentId: string, currentUser: CurrentUser) {
+  if (config.paymentMode !== "mock" || config.environment === "production") {
+    throw new AppError("Mock M-Pesa simulation is only available outside production in mock mode", 403);
+  }
+
+  const payment = await getPayment(paymentId, currentUser);
+  const attempt = await prisma.paymentAttempt.findFirst({
+    where: {
+      paymentId: payment.id,
+      status: PaymentAttemptStatus.PENDING,
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  if (
+    !attempt ||
+    attempt.mpesaInitiationStatus !== MpesaInitiationStatus.SUBMITTED ||
+    !attempt.mpesaCheckoutRequestId ||
+    !attempt.mpesaMerchantRequestId ||
+    attempt.mpesaAmount === null ||
+    !attempt.payerPhone
+  ) {
+    throw new AppError("No pending M-Pesa attempt is available to simulate", 409);
+  }
+
+  return processMpesaCallback({
+    CheckoutRequestID: attempt.mpesaCheckoutRequestId,
+    MerchantRequestID: attempt.mpesaMerchantRequestId,
+    ResultCode: 0,
+    ResultDesc: "Mock M-Pesa payment completed",
+    CallbackMetadata: {
+      Item: [
+        { Name: "Amount", Value: attempt.mpesaAmount },
+        { Name: "MpesaReceiptNumber", Value: `MOCK-${randomUUID()}` },
+        { Name: "PhoneNumber", Value: Number(attempt.payerPhone) },
+      ],
+    },
+  }, true);
+}
+
+async function initiatePaymentAttempt(
+  payment: PaymentRecord,
+  attempt: PaymentAttemptRecord,
+  payerPhone: string,
+) {
+  const normalizedPhone = normalizeMpesaPhoneNumber(payerPhone);
+  const initiationStatus = attempt.mpesaInitiationStatus ?? MpesaInitiationStatus.NOT_STARTED;
+
+  if (initiationStatus === MpesaInitiationStatus.SUBMITTED) {
+    if (!attempt.mpesaCheckoutRequestId || attempt.payerPhone !== normalizedPhone) {
+      throw new AppError("Payment attempt is already submitted with different details", 409);
+    }
+    return { payment, attempt };
+  }
+  if (initiationStatus !== MpesaInitiationStatus.NOT_STARTED) {
+    throw new AppError("Payment initiation is already in progress or requires reconciliation", 409);
+  }
+
+  const amount = roundMpesaAmount(Number(attempt.amount));
+  const claim = await prisma.paymentAttempt.updateMany({
+    where: {
+      id: attempt.id,
+      status: PaymentAttemptStatus.PENDING,
+      mpesaInitiationStatus: MpesaInitiationStatus.NOT_STARTED,
+    },
+    data: {
+      payerPhone: normalizedPhone,
+      mpesaAmount: amount,
+      mpesaInitiationStatus: MpesaInitiationStatus.SUBMITTING,
+    },
+  });
+  if (claim.count !== 1) {
+    throw new AppError("Payment initiation is already in progress; refresh payment status", 409);
+  }
+
+  try {
+    const result = await initiateStkPush({
+      amount: Number(attempt.amount),
+      phoneNumber: normalizedPhone,
+      accountReference: attempt.id.replace(/[^a-zA-Z0-9]/g, "").slice(0, 12),
+      transactionDescription: "Vehicle transport payment",
+    });
+    if (result.amount !== amount) {
+      throw new AppError("Daraja amount did not match the reserved payment amount", 502);
+    }
+
+    const updateData = {
+      mpesaCheckoutRequestId: result.checkoutRequestId,
+      mpesaMerchantRequestId: result.merchantRequestId,
+      mpesaAmount: result.amount,
+      mpesaInitiationStatus: MpesaInitiationStatus.SUBMITTED,
+      payerPhone: normalizedPhone,
+    };
+    await prisma.paymentAttempt.update({
+      where: { id: attempt.id },
+      data: updateData,
+    });
+    const updatedAttempt = { ...attempt, ...updateData };
+    return { payment, attempt: updatedAttempt };
+  } catch (error) {
+    await prisma.paymentAttempt.updateMany({
+      where: {
+        id: attempt.id,
+        status: PaymentAttemptStatus.PENDING,
+        mpesaInitiationStatus: MpesaInitiationStatus.SUBMITTING,
+      },
+      data: { mpesaInitiationStatus: MpesaInitiationStatus.UNKNOWN },
+    });
+    throw error;
+  }
+}
+
+export async function createTripPayment(
+  tripId: string,
+  currentUser: CurrentUser,
+  payload: { payerPhone: string },
+) {
+  if (!payload || typeof payload.payerPhone !== "string" || !payload.payerPhone.trim()) {
+    throw new AppError("payerPhone is required", 400);
+  }
+  const payerPhone = normalizeMpesaPhoneNumber(payload.payerPhone);
   const trip = await verifyCustomerOrRepresentativeForTrip(tripId, currentUser);
 
   if (trip.status !== TripStatus.PAYMENT_PENDING) {
@@ -372,11 +682,11 @@ export async function createTripPayment(tripId: string, currentUser: CurrentUser
     if (existingPayment.status === PaymentStatus.PENDING && currentAttempt) {
       if (currentAttempt.providerReference) {
         const { attempts: _attempts, ...payment } = existingPayment;
-        return { payment, attempt: currentAttempt };
+        return initiatePaymentAttempt(payment, currentAttempt, payerPhone);
       }
 
       const providerReference = randomUUID();
-      return prisma.$transaction(async (tx) => {
+      const result = await prisma.$transaction(async (tx) => {
         const cancellation = await tx.cancellation.findUnique({
           where: { pendingTripId: tripId },
           select: { id: true },
@@ -396,10 +706,11 @@ export async function createTripPayment(tripId: string, currentUser: CurrentUser
         ]);
         return { payment, attempt };
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+      return initiatePaymentAttempt(result.payment, result.attempt, payerPhone);
     }
 
     const providerReference = randomUUID();
-    return prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       const cancellation = await tx.cancellation.findUnique({
         where: { pendingTripId: tripId },
         select: { id: true },
@@ -427,6 +738,7 @@ export async function createTripPayment(tripId: string, currentUser: CurrentUser
       });
       return { payment, attempt };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    return initiatePaymentAttempt(result.payment, result.attempt, payerPhone);
   }
 
   const customerId = trip.customerId;
@@ -435,7 +747,7 @@ export async function createTripPayment(tripId: string, currentUser: CurrentUser
   }
 
   const providerReference = randomUUID();
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const cancellation = await tx.cancellation.findUnique({
       where: { pendingTripId: tripId },
       select: { id: true },
@@ -463,6 +775,7 @@ export async function createTripPayment(tripId: string, currentUser: CurrentUser
     });
     return { payment, attempt };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  return initiatePaymentAttempt(result.payment, result.attempt, payerPhone);
 }
 
 export async function confirmTripPayment(

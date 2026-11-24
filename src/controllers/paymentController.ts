@@ -5,7 +5,9 @@ import {
   confirmTripPayment,
   getPayment,
   getTripPayment,
+  handleMpesaCallback,
   processProviderPaymentCallback,
+  simulateMockMpesaSuccess,
 } from "../services/paymentService";
 import { AppError } from "../errors/AppError";
 import { verifyPaymentWebhookSignature, getPaymentWebhookPayloadRaw, PAYMENT_WEBHOOK_SIGNATURE_HEADER } from "../services/paymentProvider";
@@ -22,7 +24,12 @@ export async function createPayment(req: AuthRequest, res: Response, next: NextF
 
     const { tripId } = req.params;
 
-    const result = await createTripPayment(tripId, req.user);
+    const payerPhone = req.body?.payerPhone;
+    if (typeof payerPhone !== "string" || !payerPhone.trim()) {
+      throw new AppError("payerPhone is required", 400);
+    }
+
+    const result = await createTripPayment(tripId, req.user, { payerPhone });
     res.status(201).json({ data: result });
   } catch (error) {
     next(error);
@@ -40,6 +47,33 @@ export async function confirmPayment(req: AuthRequest, res: Response, next: Next
 
     const payment = await confirmTripPayment(paymentId, { providerReference, providerCallbackReference }, req.user);
     res.status(200).json({ data: payment });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function simulateMockPaymentSuccess(req: AuthRequest, res: Response, next: NextFunction) {
+  try {
+    if (!req.user) {
+      throw new AppError("Unauthorized", 401);
+    }
+
+    const payment = await simulateMockMpesaSuccess(req.params.paymentId, req.user);
+    res.status(200).json({ data: payment });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function mpesaPaymentCallback(req: AuthRequest, res: Response, next: NextFunction) {
+  try {
+    const stkCallback = req.body?.Body?.stkCallback;
+    if (!stkCallback || typeof stkCallback !== "object" || Array.isArray(stkCallback)) {
+      throw new AppError("Invalid M-Pesa callback payload", 400);
+    }
+
+    await handleMpesaCallback(stkCallback);
+    res.status(200).json({ ResultCode: 0, ResultDesc: "Callback accepted" });
   } catch (error) {
     next(error);
   }

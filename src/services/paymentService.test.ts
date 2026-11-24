@@ -1,6 +1,7 @@
 import {
   LedgerDirection,
   LedgerEventType,
+  MpesaInitiationStatus,
   PaymentAttemptStatus,
   PaymentStatus,
   TripStatus,
@@ -13,6 +14,7 @@ import {
   resolveMockPaymentStatus,
 } from "./paymentService";
 import { config } from "../config";
+import { initiateStkPush } from "./darajaClient";
 
 jest.mock("../db", () => ({
   prisma: {
@@ -24,6 +26,7 @@ jest.mock("../db", () => ({
     paymentAttempt: {
       create: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn(),
       findUnique: jest.fn(),
     },
     cancellation: { findUnique: jest.fn() },
@@ -37,7 +40,18 @@ jest.mock("./walletService", () => ({
   initializeTripWalletTx: jest.fn().mockResolvedValue({ id: "trip-wallet-1" }),
 }));
 
+jest.mock("./darajaClient", () => ({
+  initiateStkPush: jest.fn(),
+  normalizeMpesaPhoneNumber: jest.fn((phone: string) => {
+    const digits = phone.replace(/\D/g, "");
+    return digits.startsWith("0") ? `254${digits.slice(1)}` : digits;
+  }),
+  queryStkPushStatus: jest.fn(),
+  roundMpesaAmount: jest.fn((amount: number) => Math.round(amount)),
+}));
+
 const customer = { userId: "user-1", role: UserRole.CUSTOMER };
+const paymentPayload = { payerPhone: "0712345678" };
 const trip = {
   id: "trip-1",
   customerId: "user-1",
@@ -62,6 +76,14 @@ describe("createTripPayment", () => {
     jest.clearAllMocks();
     (prisma.trip.findUnique as jest.Mock).mockResolvedValue(trip);
     (prisma.cancellation.findUnique as jest.Mock).mockResolvedValue(null);
+    (prisma.paymentAttempt.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+    (initiateStkPush as jest.Mock).mockImplementation(async ({ amount }: { amount: number }) => ({
+      amount: Math.round(amount),
+      checkoutRequestId: "checkout-1",
+      merchantRequestId: "merchant-1",
+      responseCode: "0",
+      responseDescription: "Accepted",
+    }));
   });
 
   it("returns an existing pending payment and attempt", async () => {
@@ -72,6 +94,7 @@ describe("createTripPayment", () => {
       amount: 1000,
       status: PaymentAttemptStatus.PENDING,
       providerReference: "attempt-ref-1",
+      mpesaInitiationStatus: MpesaInitiationStatus.NOT_STARTED,
     };
     const payment = {
       id: "payment-1",
@@ -85,11 +108,21 @@ describe("createTripPayment", () => {
     (prisma.payment.findUnique as jest.Mock).mockResolvedValue(payment);
 
     const { attempts: _attempts, ...expectedPayment } = payment;
-    await expect(createTripPayment("trip-1", customer)).resolves.toEqual({
-      payment: expectedPayment,
-      attempt,
+    const result = await createTripPayment("trip-1", customer, paymentPayload);
+    expect(result.payment).toEqual(expectedPayment);
+    expect(result.attempt).toMatchObject({
+      ...attempt,
+      mpesaCheckoutRequestId: "checkout-1",
+      mpesaMerchantRequestId: "merchant-1",
+      mpesaAmount: 1000,
+      payerPhone: "254712345678",
+      mpesaInitiationStatus: MpesaInitiationStatus.SUBMITTED,
     });
     expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(initiateStkPush).toHaveBeenCalledWith(expect.objectContaining({
+      amount: 1000,
+      phoneNumber: "254712345678",
+    }));
   });
 
   it("repairs a legacy pending attempt with a null provider reference", async () => {
@@ -120,7 +153,7 @@ describe("createTripPayment", () => {
     };
     (prisma.$transaction as jest.Mock).mockImplementation((callback) => callback(tx));
 
-    const result = await createTripPayment("trip-1", customer);
+    const result = await createTripPayment("trip-1", customer, paymentPayload);
 
     expect(result.payment.providerReference).toEqual(expect.any(String));
     expect(result.attempt.providerReference).toBe(result.payment.providerReference);
@@ -152,7 +185,7 @@ describe("createTripPayment", () => {
     (prisma.payment.findUnique as jest.Mock).mockResolvedValue(failedPayment);
     (prisma.$transaction as jest.Mock).mockImplementation((callback) => callback(tx));
 
-    const result = await createTripPayment("trip-1", customer);
+    const result = await createTripPayment("trip-1", customer, paymentPayload);
 
     expect(result.payment.status).toBe(PaymentStatus.PENDING);
     expect(result.attempt.status).toBe(PaymentAttemptStatus.PENDING);
@@ -184,7 +217,7 @@ describe("createTripPayment", () => {
     (prisma.payment.findUnique as jest.Mock).mockResolvedValue(null);
     (prisma.$transaction as jest.Mock).mockImplementation((callback) => callback(tx));
 
-    const result = await createTripPayment("trip-1", customer);
+    const result = await createTripPayment("trip-1", customer, paymentPayload);
 
     expect(result.payment).toMatchObject(createdPayment);
     expect(result.attempt.status).toBe(PaymentAttemptStatus.PENDING);
@@ -198,7 +231,7 @@ describe("createTripPayment", () => {
   it("does not create a payment attempt while a cancellation is pending", async () => {
     (prisma.cancellation.findUnique as jest.Mock).mockResolvedValue({ id: "cancellation-1" });
 
-    await expect(createTripPayment("trip-1", customer)).rejects.toMatchObject({ statusCode: 409 });
+    await expect(createTripPayment("trip-1", customer, paymentPayload)).rejects.toMatchObject({ statusCode: 409 });
 
     expect(prisma.payment.findUnique).not.toHaveBeenCalled();
     expect(prisma.$transaction).not.toHaveBeenCalled();

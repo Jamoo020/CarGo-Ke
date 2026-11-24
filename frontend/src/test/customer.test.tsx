@@ -15,7 +15,7 @@ const mockGetTransportRequestQuotes = vi.fn();
 const mockSelectQuote = vi.fn();
 const mockGetTrips = vi.fn();
 const mockCreatePayment = vi.fn();
-const mockConfirmPayment = vi.fn();
+const mockSimulateMockMpesaSuccess = vi.fn();
 const mockGetTripPayment = vi.fn();
 const mockCreateDispute = vi.fn();
 const mockListTripInspections = vi.fn();
@@ -42,7 +42,8 @@ vi.mock("../lib/customer", async () => {
     selectQuote: (...args: Parameters<typeof actual.selectQuote>) => mockSelectQuote(...args),
     getTrips: (...args: Parameters<typeof actual.getTrips>) => mockGetTrips(...args),
     createPayment: (...args: Parameters<typeof actual.createPayment>) => mockCreatePayment(...args),
-    confirmPayment: (...args: Parameters<typeof actual.confirmPayment>) => mockConfirmPayment(...args),
+    simulateMockMpesaSuccess: (...args: Parameters<typeof actual.simulateMockMpesaSuccess>) =>
+      mockSimulateMockMpesaSuccess(...args),
     getTripPayment: (...args: Parameters<typeof actual.getTripPayment>) => mockGetTripPayment(...args),
     createDispute: (...args: Parameters<typeof actual.createDispute>) => mockCreateDispute(...args),
   };
@@ -69,7 +70,7 @@ beforeEach(() => {
   mockSelectQuote.mockReset();
   mockGetTrips.mockReset();
   mockCreatePayment.mockReset();
-  mockConfirmPayment.mockReset();
+  mockSimulateMockMpesaSuccess.mockReset();
   mockGetTripPayment.mockReset();
   mockCreateDispute.mockReset();
   mockListTripInspections.mockReset();
@@ -174,7 +175,7 @@ describe("customer foundation workflow", () => {
       },
     });
 
-    mockConfirmPayment.mockResolvedValue({
+    mockSimulateMockMpesaSuccess.mockResolvedValue({
       data: {
         id: "pay-1",
         tripId: "trip-1",
@@ -191,19 +192,13 @@ describe("customer foundation workflow", () => {
       </MemoryRouter>,
     );
 
-    const simulationButton = await screen.findByRole("button", { name: /simulate successful payment/i });
+    const simulationButton = await screen.findByRole("button", { name: /simulate m-pesa success/i });
     await userEvent.click(simulationButton);
 
     await waitFor(() => {
-      expect(mockConfirmPayment).toHaveBeenCalledWith(
-        "pay-1",
-        expect.objectContaining({
-          providerReference: "attempt-ref-legacy",
-          providerCallbackReference: expect.stringMatching(/^dev-confirm-/),
-        }),
-      );
-      expect(mockCreatePayment).toHaveBeenCalledWith("trip-1");
+      expect(mockSimulateMockMpesaSuccess).toHaveBeenCalledWith("pay-1");
     });
+    expect(await screen.findByText(/verified via STK status query/i)).toBeInTheDocument();
 
     vi.unstubAllEnvs();
   });
@@ -809,8 +804,8 @@ describe("customer foundation workflow", () => {
     await userEvent.click(screen.getByRole("button", { name: /^Continue$/i }));
 
     await waitFor(() => {
-      expect(mockCreatePayment).toHaveBeenCalledWith("trip-pay-2");
-      expect(screen.getByText(/Payment record created/i)).toBeInTheDocument();
+      expect(mockCreatePayment).toHaveBeenCalledWith("trip-pay-2", { payerPhone: "254712345678" });
+      expect(screen.getByText(/Payment request initiated/i)).toBeInTheDocument();
       expect(screen.getByText(/PAYMENT-REFERENCE/i)).toBeInTheDocument();
       const paymentHeading = screen.getByRole("heading", { name: /Payment/i, level: 3 });
       expect(paymentHeading).toBeInTheDocument();
@@ -907,8 +902,7 @@ describe("customer foundation workflow", () => {
     });
 
     expect(screen.queryByRole("button", { name: /Confirm payment/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Simulate Successful Payment/i })).not.toBeInTheDocument();
-    expect(mockConfirmPayment).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /Simulate M-Pesa Success/i })).not.toBeInTheDocument();
   });
 
   it("shows the dispute form when a trip is booked and no dispute exists", async () => {

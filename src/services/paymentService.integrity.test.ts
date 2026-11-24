@@ -1,6 +1,14 @@
-import { PaymentAttemptStatus, PaymentStatus, TripStatus } from "@prisma/client";
+import {
+  LedgerDirection,
+  LedgerEventType,
+  MpesaInitiationStatus,
+  PaymentAttemptStatus,
+  PaymentStatus,
+  TripStatus,
+} from "@prisma/client";
 import { prisma } from "../db";
-import { processProviderPaymentCallback } from "./paymentService";
+import { handleMpesaCallback, processProviderPaymentCallback } from "./paymentService";
+import { queryStkPushStatus } from "./darajaClient";
 
 jest.mock("../db", () => ({
   prisma: {
@@ -23,6 +31,16 @@ jest.mock("../config", () => ({
 
 jest.mock("./walletService", () => ({
   initializeTripWalletTx: jest.fn().mockResolvedValue({ id: "wallet-1" }),
+}));
+
+jest.mock("./darajaClient", () => ({
+  initiateStkPush: jest.fn(),
+  normalizeMpesaPhoneNumber: jest.fn((phone: string) => {
+    const digits = phone.replace(/\D/g, "");
+    return digits.startsWith("0") ? `254${digits.slice(1)}` : digits;
+  }),
+  queryStkPushStatus: jest.fn(),
+  roundMpesaAmount: jest.fn((amount: number) => Math.round(amount)),
 }));
 
 const mockedPrisma = prisma as jest.Mocked<typeof prisma>;
@@ -54,6 +72,11 @@ type TestAttempt = {
   providerReference: string;
   providerCallbackReference: string | null;
   failureReason: string | null;
+  mpesaCheckoutRequestId?: string | null;
+  mpesaMerchantRequestId?: string | null;
+  mpesaAmount?: number | null;
+  mpesaInitiationStatus?: MpesaInitiationStatus;
+  payerPhone?: string | null;
   payment: TestPayment;
 };
 
@@ -90,6 +113,11 @@ function createPendingAttempt(
     providerReference: payment.providerReference,
     providerCallbackReference: null,
     failureReason: null,
+    mpesaCheckoutRequestId: null,
+    mpesaMerchantRequestId: null,
+    mpesaAmount: null,
+    mpesaInitiationStatus: MpesaInitiationStatus.NOT_STARTED,
+    payerPhone: null,
     ...attemptOverrides,
     payment,
   };
@@ -151,6 +179,11 @@ function setupCallbackTransaction(attempt = createPendingAttempt()) {
 describe("provider payment callbacks", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    (queryStkPushStatus as jest.Mock).mockResolvedValue({
+      checkoutRequestId: "checkout-1",
+      merchantRequestId: "merchant-1",
+      resultCode: 0,
+    });
   });
 
   it("confirms the matching attempt and initializes the wallet in the same transaction", async () => {
@@ -339,5 +372,50 @@ describe("provider payment callbacks", () => {
       currency: "KES",
       status: "failed",
     })).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it("verifies STK callback status and records provider rounding separately from wallet value", async () => {
+    const attempt = createPendingAttempt(
+      { amount: 1250.5 },
+      {
+        mpesaCheckoutRequestId: "checkout-1",
+        mpesaMerchantRequestId: "merchant-1",
+        mpesaAmount: 1251,
+        mpesaInitiationStatus: MpesaInitiationStatus.SUBMITTED,
+        payerPhone: "254712345678",
+      },
+    );
+    (mockedPrisma.paymentAttempt.findUnique as jest.Mock).mockResolvedValue(attempt);
+    const harness = setupCallbackTransaction(attempt);
+
+    await handleMpesaCallback({
+      MerchantRequestID: "merchant-1",
+      CheckoutRequestID: "checkout-1",
+      ResultCode: 0,
+      ResultDesc: "The service request is processed successfully.",
+      CallbackMetadata: {
+        Item: [
+          { Name: "Amount", Value: 1251 },
+          { Name: "MpesaReceiptNumber", Value: "QWE1234567" },
+          { Name: "PhoneNumber", Value: 254712345678 },
+        ],
+      },
+    });
+
+    expect(queryStkPushStatus).toHaveBeenCalledWith("checkout-1");
+    expect(harness.tx.ledgerEntry.create).toHaveBeenNthCalledWith(1, {
+      data: expect.objectContaining({
+        eventType: LedgerEventType.PAYMENT_RECEIVED,
+        amountCents: 125100,
+        direction: LedgerDirection.INFLOW,
+      }),
+    });
+    expect(harness.tx.ledgerEntry.create).toHaveBeenNthCalledWith(2, {
+      data: expect.objectContaining({
+        eventType: LedgerEventType.PLATFORM_ROUNDING_ADJUSTMENT,
+        amountCents: 50,
+        direction: LedgerDirection.OUTFLOW,
+      }),
+    });
   });
 });
