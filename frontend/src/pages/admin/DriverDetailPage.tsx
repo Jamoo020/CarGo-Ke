@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { approveDriver, getDriver, rejectDriver, reactivateDriver, suspendDriver } from "../../lib/admin";
 import { formatDisplayName, formatStatus } from "../../lib/presentation";
+import InspectionEvidenceGallery from "../../components/trips/InspectionEvidenceGallery";
 
 const DRIVER_TRANSITIONS: Record<string, string[]> = {
   PENDING: ["APPROVED", "REJECTED"],
@@ -92,6 +93,26 @@ export default function DriverDetailPage() {
       <p>Verified: {driver.verified ? "Yes" : "No"}</p>
       {driver.verificationReason && <p>Reason: {driver.verificationReason}</p>}
       {driver.verificationNotes && <p>Notes: {driver.verificationNotes}</p>}
+
+      <section className="admin-driver-kyc" aria-labelledby="admin-driver-kyc-heading">
+        <h3 id="admin-driver-kyc-heading">Identity and license documents</h3>
+        <p>National ID: {driver.nationalId || "Not submitted"}</p>
+        <p>License number: {driver.licenseNumber || "Not submitted"}</p>
+        <div className="admin-driver-kyc-grid">
+          <div>
+            <h4>Driver’s license photo</h4>
+            {driver.licensePhotoUrl ? (
+              <InspectionEvidenceGallery photoUrls={[driver.licensePhotoUrl]} title="Driver license" />
+            ) : <p>No license photo uploaded.</p>}
+          </div>
+          <div>
+            <h4>National ID photo</h4>
+            {driver.idPhotoUrl ? (
+              <InspectionEvidenceGallery photoUrls={[driver.idPhotoUrl]} title="National ID" />
+            ) : <p>No ID photo uploaded.</p>}
+          </div>
+        </div>
+      </section>
 
       <label>
         Reason

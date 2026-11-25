@@ -1,6 +1,6 @@
 import { prisma } from "../db";
 import { AppError } from "../errors/AppError";
-import { TripStatus, UserRole } from "@prisma/client";
+import { DriverVerificationStatus, Prisma, TripStatus, UserRole } from "@prisma/client";
 import {
   calculateCarGoFee,
   calculateDriverRelease,
@@ -16,6 +16,12 @@ const QUOTE_STATUS_PENDING = "PENDING";
 const QUOTE_STATUS_SELECTED = "SELECTED";
 const QUOTE_STATUS_REJECTED = "REJECTED";
 const ELIGIBLE_REQUEST_STATUSES: TripStatus[] = [TripStatus.REQUESTED, TripStatus.QUOTING];
+const QUOTE_DRIVER_SELECT = {
+  id: true,
+  verified: true,
+  verificationStatus: true,
+  user: { select: { id: true, fullName: true, role: true } },
+} satisfies Prisma.DriverSelect;
 
 export interface QuotePayload {
   amount: number;
@@ -131,8 +137,8 @@ async function getDriverForCurrentUser(currentUser: CurrentUser) {
     throw new AppError("Driver profile not found", 404);
   }
 
-  if (!driver.verified) {
-    throw new AppError("Driver is not eligible to submit quotations", 403);
+  if (!driver.verified || driver.verificationStatus !== DriverVerificationStatus.APPROVED) {
+    throw new AppError("Your account is pending verification. You cannot submit quotes yet.", 403);
   }
 
   return driver;
@@ -233,13 +239,7 @@ export async function listQuotesForTransportRequest(
         driverId: driver.id,
       },
       include: {
-        driver: {
-          include: {
-            user: {
-              select: { id: true, fullName: true, role: true },
-            },
-          },
-        },
+        driver: { select: QUOTE_DRIVER_SELECT },
       },
     });
     return quotes.map(withQuoteFinancials);
@@ -250,13 +250,7 @@ export async function listQuotesForTransportRequest(
   const quotes = await prisma.driverQuote.findMany({
     where: { transportRequestId },
     include: {
-      driver: {
-        include: {
-          user: {
-            select: { id: true, fullName: true, role: true },
-          },
-        },
-      },
+      driver: { select: QUOTE_DRIVER_SELECT },
     },
   });
   return quotes.map(withQuoteFinancials);
@@ -267,13 +261,7 @@ export async function getQuoteById(quoteId: string, currentUser: CurrentUser) {
     where: { id: quoteId },
     include: {
       transportRequest: true,
-      driver: {
-        include: {
-          user: {
-            select: { id: true, fullName: true, role: true },
-          },
-        },
-      },
+      driver: { select: QUOTE_DRIVER_SELECT },
     },
   });
 
@@ -370,13 +358,7 @@ export async function selectQuote(quoteId: string, currentUser: CurrentUser) {
     return tx.driverQuote.findUnique({
       where: { id: quoteId },
       include: {
-        driver: {
-          include: {
-            user: {
-              select: { id: true, fullName: true, role: true },
-            },
-          },
-        },
+        driver: { select: QUOTE_DRIVER_SELECT },
       },
     });
   });

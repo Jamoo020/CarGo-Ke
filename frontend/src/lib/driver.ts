@@ -38,8 +38,33 @@ export interface DriverWalletSummary {
   transactions?: Array<{ id: string; type: string; amount: number; note?: string | null; createdAt?: string }>;
 }
 
+export interface DriverVerificationSummary {
+  verificationStatus: "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED";
+  verified: boolean;
+  verificationReason: string | null;
+  hasSubmittedDocuments: boolean;
+}
+
 export function listAvailableRequests() {
   return apiGet<TransportRequestQueryResponse>("/api/transport-requests");
+}
+
+export function getMyDriverVerification() {
+  return apiGet<{ data: DriverVerificationSummary }>("/api/drivers/me/verification");
+}
+
+export function submitDriverVerification(payload: {
+  nationalId: string;
+  licenseNumber: string;
+  licensePhoto: File;
+  idPhoto: File;
+}) {
+  const formData = new FormData();
+  formData.append("nationalId", payload.nationalId);
+  formData.append("licenseNumber", payload.licenseNumber);
+  formData.append("licensePhoto", payload.licensePhoto);
+  formData.append("idPhoto", payload.idPhoto);
+  return apiPost<{ data: DriverVerificationSummary }>("/api/drivers/verify", formData);
 }
 
 export function listMyQuotes() {

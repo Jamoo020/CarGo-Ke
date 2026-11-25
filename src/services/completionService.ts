@@ -9,7 +9,14 @@ import { toCents, type MoneyValue } from "../lib/money";
 const COMPLETION_TRIP_INCLUDE: Prisma.TripInclude = {
   transportRequest: { include: { vehicleDetail: true } },
   customer: { select: { fullName: true } },
-  driver: { include: { user: { select: { fullName: true } } } },
+  driver: {
+    select: {
+      id: true,
+      verified: true,
+      verificationStatus: true,
+      user: { select: { fullName: true } },
+    },
+  },
 };
 
 function toMinorUnits(value: MoneyValue) {

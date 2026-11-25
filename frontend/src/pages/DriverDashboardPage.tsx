@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import DriverVerificationPanel from "../components/driver/DriverVerificationPanel";
 import DriverQuotesPage from "./DriverQuotesPage";
 
 export default function DriverDashboardPage() {
@@ -15,6 +16,7 @@ export default function DriverDashboardPage() {
         </div>
       </div>
 
+      <DriverVerificationPanel />
       <DriverQuotesPage showPendingBanner={true} />
     </section>
   );

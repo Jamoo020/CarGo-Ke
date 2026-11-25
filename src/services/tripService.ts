@@ -10,7 +10,14 @@ import { confirmTripCompletionTx } from "./completionService";
 const TRIP_PRESENTATION_INCLUDE: Prisma.TripInclude = {
   transportRequest: { include: { vehicleDetail: true } },
   customer: { select: { fullName: true } },
-  driver: { include: { user: { select: { fullName: true } } } },
+  driver: {
+    select: {
+      id: true,
+      verified: true,
+      verificationStatus: true,
+      user: { select: { fullName: true } },
+    },
+  },
 };
 
 const DRIVER_CONTACT_VISIBLE_STATUSES = new Set<TripStatus>([
@@ -29,7 +36,14 @@ const DRIVER_CONTACT_VISIBLE_STATUSES = new Set<TripStatus>([
 const TRIP_DETAIL_INCLUDE = {
   transportRequest: { include: { vehicleDetail: true } },
   customer: { select: { fullName: true } },
-  driver: { include: { user: { select: { fullName: true, phoneNumber: true } } } },
+  driver: {
+    select: {
+      id: true,
+      verified: true,
+      verificationStatus: true,
+      user: { select: { fullName: true, phoneNumber: true } },
+    },
+  },
   payment: { select: { status: true } },
 } satisfies Prisma.TripInclude;
 
@@ -184,9 +198,11 @@ export async function getTripById(tripId: string, currentUser: CurrentUser) {
   return {
     ...tripDetails,
     driver: {
-      ...driver,
+      id: driver.id,
+      verified: driver.verified,
+      verificationStatus: driver.verificationStatus,
       user: {
-        ...driver.user,
+        fullName: driver.user.fullName,
         phoneNumber: canViewDriverPhone ? driver.user.phoneNumber : null,
       },
     },

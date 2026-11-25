@@ -241,6 +241,9 @@ model Driver {
   user                 User                      @relation("UserDriverProfile", fields: [userId], references: [id])
   userId               String                    @unique
   licenseNumber        String?
+  nationalId           String?
+  licensePhotoUrl      String?
+  idPhotoUrl           String?
   verified             Boolean                   @default(false)
   verificationStatus   DriverVerificationStatus  @default(PENDING)
   verificationReason   String?

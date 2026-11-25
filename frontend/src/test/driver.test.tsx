@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import App from "../app/App";
+import DriverVerificationPanel from "../components/driver/DriverVerificationPanel";
 import { clearToken } from "../lib/storage";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,6 +13,8 @@ const mockCreateQuote = vi.fn();
 const mockGetTrip = vi.fn();
 const mockTransitionTrip = vi.fn();
 const mockUploadTripInspectionPhoto = vi.fn();
+const mockGetMyDriverVerification = vi.fn();
+const mockSubmitDriverVerification = vi.fn();
 
 vi.mock("../lib/auth", async () => {
   const actual = await vi.importActual<typeof import("../lib/auth")>("../lib/auth");
@@ -26,6 +29,8 @@ vi.mock("../lib/driver", async () => {
   return {
     ...actual,
     listTrips: (...args: Parameters<typeof actual.listTrips>) => mockListTrips(...args),
+    getMyDriverVerification: (...args: Parameters<typeof actual.getMyDriverVerification>) => mockGetMyDriverVerification(...args),
+    submitDriverVerification: (...args: Parameters<typeof actual.submitDriverVerification>) => mockSubmitDriverVerification(...args),
     listMyQuotes: (...args: Parameters<typeof actual.listMyQuotes>) => mockListMyQuotes(...args),
     listAvailableRequests: (...args: Parameters<typeof actual.listAvailableRequests>) => mockListAvailableRequests(...args),
     createQuote: (...args: Parameters<typeof actual.createQuote>) => mockCreateQuote(...args),
@@ -46,6 +51,16 @@ beforeEach(() => {
   mockGetTrip.mockReset();
   mockTransitionTrip.mockReset();
   mockUploadTripInspectionPhoto.mockReset();
+  mockGetMyDriverVerification.mockReset();
+  mockSubmitDriverVerification.mockReset();
+  mockGetMyDriverVerification.mockResolvedValue({
+    data: {
+      verificationStatus: "APPROVED",
+      verified: true,
+      verificationReason: null,
+      hasSubmittedDocuments: true,
+    },
+  });
 });
 
 describe("driver frontend workflows", () => {
@@ -66,6 +81,51 @@ describe("driver frontend workflows", () => {
       },
       { timeout: 3000 },
     );
+  });
+
+  it("allows a driver to submit KYC documents and shows the pending review state", async () => {
+    const user = userEvent.setup();
+    const licensePhoto = new File(["license image"], "license.jpg", { type: "image/jpeg" });
+    const idPhoto = new File(["ID image"], "national-id.jpg", { type: "image/jpeg" });
+    mockGetMyDriverVerification.mockResolvedValue({
+      data: {
+        verificationStatus: "PENDING",
+        verified: false,
+        verificationReason: null,
+        hasSubmittedDocuments: false,
+      },
+    });
+    mockSubmitDriverVerification.mockResolvedValue({
+      data: {
+        verificationStatus: "PENDING",
+        verified: false,
+        verificationReason: null,
+        hasSubmittedDocuments: true,
+      },
+    });
+
+    render(<DriverVerificationPanel />);
+
+    await user.type(await screen.findByLabelText(/national id number/i), "12345678");
+    await user.type(screen.getByLabelText(/license number/i), "DL-12345");
+    const licenseInput = screen.getByLabelText(/license photo/i) as HTMLInputElement;
+    const idInput = screen.getByLabelText(/national id photo/i) as HTMLInputElement;
+    await user.upload(licenseInput, licensePhoto);
+    await user.upload(idInput, idPhoto);
+    expect(licenseInput.files?.[0]).toBe(licensePhoto);
+    expect(idInput.files?.[0]).toBe(idPhoto);
+    const form = screen.getByRole("button", { name: /submit for verification/i }).closest("form");
+    fireEvent.submit(form!);
+
+    await waitFor(() => {
+      expect(mockSubmitDriverVerification).toHaveBeenCalledWith({
+        nationalId: "12345678",
+        licenseNumber: "DL-12345",
+        licensePhoto,
+        idPhoto,
+      });
+      expect(screen.getByText(/awaiting admin review/i)).toBeInTheDocument();
+    });
   });
 
   it("lists assigned trips", async () => {

@@ -180,7 +180,7 @@ export async function updateUserAccountStatusAdmin(
 const DRIVER_VERIFICATION_TRANSITIONS: Record<DriverVerificationStatus, DriverVerificationStatus[]> = {
   [DriverVerificationStatus.PENDING]: [DriverVerificationStatus.APPROVED, DriverVerificationStatus.REJECTED],
   [DriverVerificationStatus.APPROVED]: [DriverVerificationStatus.SUSPENDED],
-  [DriverVerificationStatus.REJECTED]: [],
+  [DriverVerificationStatus.REJECTED]: [DriverVerificationStatus.PENDING],
   [DriverVerificationStatus.SUSPENDED]: [DriverVerificationStatus.APPROVED],
 };
 
@@ -199,6 +199,16 @@ async function applyDriverVerificationDecision(
 
   if (!driver) {
     throw new AppError("Driver not found", 404);
+  }
+
+  if (
+    nextStatus === DriverVerificationStatus.APPROVED &&
+    (!driver.nationalId?.trim() ||
+      !driver.licenseNumber?.trim() ||
+      !driver.licensePhotoUrl ||
+      !driver.idPhotoUrl)
+  ) {
+    throw new AppError("Driver cannot be approved until all identity and license documents are submitted", 409);
   }
 
   const previousStatus = driver.verificationStatus ?? DriverVerificationStatus.PENDING;
@@ -250,7 +260,14 @@ export async function listDriversAdmin({ status }: { status?: string } = {}, cur
 
   return prisma.driver.findMany({
     where,
-    include: { user: true },
+    select: {
+      id: true,
+      userId: true,
+      verified: true,
+      verificationStatus: true,
+      createdAt: true,
+      user: { select: { id: true, fullName: true, email: true } },
+    },
     orderBy: { createdAt: "desc" },
   });
 }
@@ -325,7 +342,14 @@ export async function listTripsAdmin({ status, search }: { status?: string; sear
     include: {
       transportRequest: true,
       customer: true,
-      driver: { include: { user: true } },
+      driver: {
+        select: {
+          id: true,
+          verified: true,
+          verificationStatus: true,
+          user: { select: { id: true, fullName: true, email: true } },
+        },
+      },
       payment: true,
       cancellations: {
         where: { status: CancellationStatus.REQUESTED },
@@ -347,7 +371,14 @@ export async function getTripAdmin(tripId: string, currentUser?: AdminActor) {
     include: {
       transportRequest: { include: { vehicleDetail: true } },
       customer: { select: { fullName: true } },
-      driver: { include: { user: { select: { fullName: true } } } },
+      driver: {
+        select: {
+          id: true,
+          verified: true,
+          verificationStatus: true,
+          user: { select: { fullName: true } },
+        },
+      },
       payment: true,
       dispute: true,
       cancellations: { orderBy: { createdAt: "desc" } },

@@ -38,6 +38,10 @@ describe("trip detail driver contact visibility", () => {
     payment: { status: PaymentStatus.CONFIRMED },
     driver: {
       id: "driver-profile",
+      nationalId: "private-national-id",
+      licenseNumber: "private-license",
+      licensePhotoUrl: "/private/license.jpg",
+      idPhotoUrl: "/private/id.jpg",
       user: { fullName: "Alex Driver", phoneNumber: "254712345678" },
     },
   };
@@ -81,6 +85,15 @@ describe("trip detail driver contact visibility", () => {
     const result = await getTripById("trip-1", admin);
 
     expect(result.driver.user.phoneNumber).toBeNull();
+  });
+
+  it("does not expose driver KYC details in trip responses", async () => {
+    const result = await getTripById("trip-1", customer);
+
+    expect(result.driver).not.toHaveProperty("nationalId");
+    expect(result.driver).not.toHaveProperty("licenseNumber");
+    expect(result.driver).not.toHaveProperty("licensePhotoUrl");
+    expect(result.driver).not.toHaveProperty("idPhotoUrl");
   });
 });
 

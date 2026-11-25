@@ -43,7 +43,7 @@ export default function DriverQuotesPage({ showPendingBanner = false }: { showPe
   const [formFuelBudget, setFormFuelBudget] = useState(0);
   const [success, setSuccess] = useState<string | null>(null);
   const { user } = useAuth();
-  const [canQuote, setCanQuote] = useState<boolean>(true);
+  const [canQuote, setCanQuote] = useState<boolean>(false);
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
 
   const quoteMap = useMemo(() => new Map(quotes.map((quote) => [quote.transportRequestId, quote])), [quotes]);
@@ -67,7 +67,10 @@ export default function DriverQuotesPage({ showPendingBanner = false }: { showPe
           setQuotes(quotesRes.data ?? []);
           setCanQuote(true);
         } catch (qe: any) {
-          if (qe?.status === "403" || /not eligible|not authorized|forbidden/i.test(qe?.error ?? "")) {
+          if (
+            qe?.status === "403" ||
+            /not eligible|not authorized|forbidden|pending verification|cannot submit quotes/i.test(qe?.error ?? "")
+          ) {
             setQuotes([]);
             setCanQuote(false);
           } else {
