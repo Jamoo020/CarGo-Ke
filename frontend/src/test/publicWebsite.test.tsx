@@ -28,7 +28,7 @@ const publicPages = [
   ["/support", "Help for your CarGoKe journey"],
   ["/contact", "Get in touch with CarGoKe"],
   ["/privacy", "Privacy"],
-  ["/terms", "Terms of use"],
+  ["/terms", "Terms of Service"],
 ];
 
 function renderApp(path = "/") {
