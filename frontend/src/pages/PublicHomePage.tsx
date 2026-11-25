@@ -168,12 +168,34 @@ export default function PublicHomePage() {
             </p>
             <Link className="public-underlined-link" to="/routes">Explore route information <span aria-hidden="true">↗</span></Link>
           </div>
-          <div className="public-route-graphic" aria-label="Illustration of a route from the Kenyan coast inland">
+          <div
+            className="public-route-graphic"
+            role="img"
+            aria-label="Simplified map of Kenya with Mombasa on the coast and a route to inland Kenya"
+          >
             <div className="public-route-map-grid" />
-            <div className="public-route-map-shape" />
-            <div className="public-route-map-line" />
-            <div className="public-route-pin public-route-pin-coast"><i /><span>Mombasa</span></div>
-            <div className="public-route-pin public-route-pin-inland"><i /><span>Across Kenya</span></div>
+            <svg
+              className="public-route-map-svg"
+              viewBox="140 0 320 400"
+              preserveAspectRatio="xMidYMid meet"
+              aria-hidden="true"
+              focusable="false"
+            >
+              {/* Simplified Natural Earth 1:110m boundary; Natural Earth data is public domain. */}
+              <path
+                className="public-route-map-country"
+                d="M346,375 L296,341 L294,321 L169,251 L164,247 L163,210 L173,197 L190,174 L202,149 L187,109 L183,92 L167,68 L188,48 L211,25 L229,31 L229,50 L241,61 L265,61 L309,91 L319,91 L327,90 L335,94 L358,97 L368,82 L399,68 L413,80 L437,80 L407,119 L407,244 L428,272 L403,286 L395,300 L382,303 L377,327 L366,341 L360,364 L346,375 Z"
+              />
+              <path className="public-route-map-line" d="M362,353 L287,231" />
+              <circle className="public-route-map-marker" cx="362" cy="353" r="6" />
+              <circle className="public-route-map-marker" cx="287" cy="231" r="6" />
+              <text className="public-route-map-marker-label" x="375" y="357">
+                Mombasa
+              </text>
+              <text className="public-route-map-marker-label" x="298" y="226">
+                Across Kenya
+              </text>
+            </svg>
             <span className="public-route-map-label">ROUTE PLANNING<br />STARTS WITH YOUR REQUEST</span>
           </div>
         </div>

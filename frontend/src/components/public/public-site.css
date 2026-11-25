@@ -732,51 +732,39 @@
   background-size: 36px 36px;
 }
 
-.public-route-map-shape {
+.public-route-map-svg {
   position: absolute;
-  inset: 8% 15% 6% 18%;
-  background: #d5e2d6;
-  clip-path: polygon(41% 0, 59% 10%, 69% 20%, 61% 33%, 79% 46%, 67% 61%, 78% 78%, 58% 94%, 41% 100%, 31% 85%, 24% 67%, 13% 52%, 20% 33%, 26% 16%);
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 
 .public-route-map-line {
-  position: absolute;
-  top: 27%;
-  left: 52%;
-  width: 2px;
-  height: 48%;
-  background: repeating-linear-gradient(to bottom, var(--public-green) 0 8px, transparent 8px 14px);
-  transform: rotate(20deg);
+  fill: none;
+  stroke: var(--public-green);
+  stroke-width: 2.5;
+  stroke-dasharray: 6 7;
+  stroke-linecap: round;
 }
 
-.public-route-pin {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  color: var(--public-ink);
-  font-size: 0.77rem;
+.public-route-map-country {
+  fill: #d5e2d6;
+  stroke: #8ea993;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.public-route-map-marker {
+  fill: var(--public-green);
+  stroke: #fff;
+  stroke-width: 3;
+}
+
+.public-route-map-marker-label {
+  fill: var(--public-ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
   font-weight: 750;
-}
-
-.public-route-pin i {
-  display: block;
-  width: 0.8rem;
-  height: 0.8rem;
-  border: 3px solid white;
-  border-radius: 50%;
-  background: var(--public-green);
-  box-shadow: 0 0 0 2px var(--public-green);
-}
-
-.public-route-pin-coast {
-  right: 30%;
-  bottom: 20%;
-}
-
-.public-route-pin-inland {
-  top: 20%;
-  left: 30%;
 }
 
 .public-route-map-label {
