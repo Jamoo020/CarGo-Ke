@@ -347,6 +347,7 @@ describe("frontend auth flows", () => {
     await userEvent.type(screen.getByLabelText(/email/i), "driver@example.com");
     await userEvent.type(screen.getByLabelText("Password"), "Password123!");
     await userEvent.click(screen.getByRole("radio", { name: /transporter/i }));
+    await userEvent.type(screen.getByLabelText(/mobile phone number/i), "0712345678");
     await userEvent.click(screen.getByRole("button", { name: /create account/i }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -362,6 +363,7 @@ describe("frontend auth flows", () => {
         email: "driver@example.com",
         password: "Password123!",
         fullName: "Driver User",
+        phoneNumber: "254712345678",
         role: "DRIVER",
         acceptedTerms: true,
       });

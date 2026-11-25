@@ -2,6 +2,7 @@ import axios, { AxiosError, AxiosResponse } from "axios";
 import { randomUUID } from "crypto";
 import { config, MpesaConfig } from "../config";
 import { AppError } from "../errors/AppError";
+import { normalizeKenyanPhoneNumber } from "../authValidation";
 
 const REQUEST_TIMEOUT_MS = 15_000;
 
@@ -93,12 +94,7 @@ export function roundMpesaAmount(amount: number): number {
 }
 
 export function normalizeMpesaPhoneNumber(phoneNumber: string): string {
-  const digits = phoneNumber.replace(/\D/g, "");
-  const normalized = digits.startsWith("0") ? `254${digits.slice(1)}` : digits;
-  if (!/^254[17]\d{8}$/.test(normalized)) {
-    throw new AppError("Enter a valid Kenyan M-Pesa phone number", 400);
-  }
-  return normalized;
+  return normalizeKenyanPhoneNumber(phoneNumber, "Enter a valid Kenyan M-Pesa phone number");
 }
 
 function getBaseUrl(mpesa: MpesaConfig): string {

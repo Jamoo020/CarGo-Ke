@@ -1,7 +1,7 @@
 import { prisma } from "../db";
 import type { PrismaTransactionClient } from "../db";
 import { AppError } from "../errors/AppError";
-import { InspectionType, Prisma, TripStatus, UserRole } from "@prisma/client";
+import { InspectionType, PaymentStatus, Prisma, TripStatus, UserRole } from "@prisma/client";
 import { CurrentUser, getDriverForCurrentUser, verifyTripParticipation } from "./authorizationService";
 import { cancelTrip as cancelTripRequest } from "./cancellationService";
 import { releaseDriverFundsForTripStatus } from "./walletService";
@@ -12,6 +12,26 @@ const TRIP_PRESENTATION_INCLUDE: Prisma.TripInclude = {
   customer: { select: { fullName: true } },
   driver: { include: { user: { select: { fullName: true } } } },
 };
+
+const DRIVER_CONTACT_VISIBLE_STATUSES = new Set<TripStatus>([
+  TripStatus.BOOKED,
+  TripStatus.PICKUP_PENDING,
+  TripStatus.PICKUP_INSPECTION,
+  TripStatus.TRIP_START_PENDING,
+  TripStatus.TRIP_ACTIVE,
+  TripStatus.IN_TRANSIT,
+  TripStatus.DELIVERY_PENDING,
+  TripStatus.DELIVERED,
+  TripStatus.COMPLETED,
+  TripStatus.DISPUTED,
+]);
+
+const TRIP_DETAIL_INCLUDE = {
+  transportRequest: { include: { vehicleDetail: true } },
+  customer: { select: { fullName: true } },
+  driver: { include: { user: { select: { fullName: true, phoneNumber: true } } } },
+  payment: { select: { status: true } },
+} satisfies Prisma.TripInclude;
 
 type TripTransitionDefinition = {
   from: TripStatus[];
@@ -147,12 +167,30 @@ export async function getTripById(tripId: string, currentUser: CurrentUser) {
   await verifyTripParticipation(tripId, currentUser);
   const trip = await prisma.trip.findUnique({
     where: { id: tripId },
-    include: TRIP_PRESENTATION_INCLUDE,
+    include: TRIP_DETAIL_INCLUDE,
   });
   if (!trip) {
     throw new AppError("Trip not found", 404);
   }
-  return trip;
+
+  const { payment, driver, ...tripDetails } = trip;
+  const canViewDriverPhone = (
+    currentUser.role === UserRole.CUSTOMER
+    || currentUser.role === UserRole.AUTHORIZED_REPRESENTATIVE
+  )
+    && payment?.status === PaymentStatus.CONFIRMED
+    && DRIVER_CONTACT_VISIBLE_STATUSES.has(trip.status);
+
+  return {
+    ...tripDetails,
+    driver: {
+      ...driver,
+      user: {
+        ...driver.user,
+        phoneNumber: canViewDriverPhone ? driver.user.phoneNumber : null,
+      },
+    },
+  };
 }
 
 export async function transitionTripStatus(

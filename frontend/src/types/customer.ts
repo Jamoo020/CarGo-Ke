@@ -107,7 +107,7 @@ export interface Trip {
   createdAt: string;
   updatedAt: string;
   customer?: { fullName: string | null } | null;
-  driver?: { user?: { fullName: string | null } | null } | null;
+  driver?: { user?: { fullName: string | null; phoneNumber?: string | null } | null } | null;
   transportRequest?: TransportRequest | null;
 }
 

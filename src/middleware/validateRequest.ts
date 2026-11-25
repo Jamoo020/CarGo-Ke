@@ -1,10 +1,14 @@
 import { NextFunction, Request, Response } from "express";
-import { validateLoginInput, validateRegistrationInput } from "../authValidation";
+import {
+  normalizeKenyanPhoneNumber,
+  validateLoginInput,
+  validateRegistrationInput,
+} from "../authValidation";
 import { AppError } from "../errors/AppError";
 
 export function validateRegistration(req: Request, res: Response, next: NextFunction) {
   const body = req.body ?? {};
-  const { email, password, role, fullName, acceptedTerms } = body;
+  const { email, password, role, fullName, phoneNumber, acceptedTerms } = body;
   if (acceptedTerms !== true) {
     return next(new AppError("You must accept the Privacy Policy to register", 400));
   }
@@ -18,7 +22,14 @@ export function validateRegistration(req: Request, res: Response, next: NextFunc
   }
 
   try {
-    req.body = { ...body, ...validateRegistrationInput(email, password, fullName) };
+    const validatedPhoneNumber = role === "DRIVER"
+      ? normalizeKenyanPhoneNumber(phoneNumber)
+      : undefined;
+    req.body = {
+      ...body,
+      ...validateRegistrationInput(email, password, fullName),
+      phoneNumber: validatedPhoneNumber,
+    };
   } catch (error) {
     return next(error);
   }

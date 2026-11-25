@@ -7,6 +7,7 @@ import { prisma } from "../db";
 import authRoutes from "../routes/authRoutes";
 import usersRoutes from "../routes/usersRoutes";
 import { errorHandler } from "../middleware/errorHandler";
+import { validateRegistration } from "../middleware/validateRequest";
 import { createJwtToken, deleteUserAccount, registerUser } from "./authService";
 import { register } from "../controllers/authController";
 
@@ -54,6 +55,7 @@ describe("public registration roles", () => {
       email: data.email,
       passwordHash: data.passwordHash,
       fullName: data.fullName,
+      phoneNumber: data.phoneNumber,
       role: data.role,
       accountStatus: "ACTIVE",
       consentGivenAt: data.consentGivenAt,
@@ -112,6 +114,7 @@ describe("public registration roles", () => {
     const response = await request(app).post("/api/auth/register").send({
       email: "driver@example.test",
       password: "Password123!",
+      phoneNumber: "0712345678",
       role: "DRIVER",
       acceptedTerms: true,
     });
@@ -121,6 +124,11 @@ describe("public registration roles", () => {
     expect(mockedPrisma.user.create).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ role: UserRole.DRIVER }) }),
     );
+    expect(mockedPrisma.user.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ phoneNumber: "254712345678" }),
+      }),
+    );
     expect(mockedPrisma.driver.create).toHaveBeenCalledWith({
       data: {
         userId: "user-1",
@@ -128,6 +136,25 @@ describe("public registration roles", () => {
         verificationStatus: DriverVerificationStatus.PENDING,
       },
     });
+  });
+
+  it("requires a valid Kenyan mobile number for driver registration", async () => {
+    const registrationApp = express();
+    registrationApp.use(express.json());
+    registrationApp.post("/register", validateRegistration, register);
+    registrationApp.use(errorHandler);
+
+    const response = await request(registrationApp).post("/register").send({
+      email: "driver@example.test",
+      password: "Password123!",
+      role: "DRIVER",
+      acceptedTerms: true,
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error).toBe("Enter a valid Kenyan mobile phone number");
+    expect(mockedPrisma.user.create).not.toHaveBeenCalled();
+    expect(mockedPrisma.$transaction).not.toHaveBeenCalled();
   });
 
   it.each(["ADMIN", "AUTHORIZED_REPRESENTATIVE", "SUPERUSER"])(
@@ -153,6 +180,18 @@ describe("public registration roles", () => {
     ).rejects.toMatchObject({
       statusCode: 400,
       message: "Invalid role for public registration",
+    });
+
+    expect(mockedPrisma.user.findUnique).not.toHaveBeenCalled();
+    expect(mockedPrisma.user.create).not.toHaveBeenCalled();
+  });
+
+  it("requires a driver phone number when the registration service is called directly", async () => {
+    await expect(
+      registerUser("driver@example.test", "Password123!", undefined, UserRole.DRIVER, true),
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      message: "Enter a valid Kenyan mobile phone number",
     });
 
     expect(mockedPrisma.user.findUnique).not.toHaveBeenCalled();

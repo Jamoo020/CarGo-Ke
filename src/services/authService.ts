@@ -8,6 +8,7 @@ import { AppError } from "../errors/AppError";
 import {
   validateEmailInput,
   validateNewPasswordInput,
+  normalizeKenyanPhoneNumber,
   validateRegistrationInput,
 } from "../authValidation";
 import {
@@ -46,6 +47,7 @@ export async function registerUser(
   role: PublicRegistrationRole,
   acceptedTerms: boolean,
   requestContext?: AuthAuditRequestContext,
+  phoneNumber?: string,
 ) {
   if (acceptedTerms !== true) {
     throw new AppError("You must accept the Privacy Policy to register", 400);
@@ -56,6 +58,9 @@ export async function registerUser(
   }
 
   const validatedInput = validateRegistrationInput(email, password, fullName);
+  const validatedPhoneNumber = role === UserRole.DRIVER
+    ? normalizeKenyanPhoneNumber(phoneNumber)
+    : undefined;
   const existing = await prisma.user.findUnique({ where: { email: validatedInput.email } });
   if (existing) {
     logAuthAuditEventBestEffort({
@@ -77,6 +82,7 @@ export async function registerUser(
         email: validatedInput.email,
         passwordHash,
         fullName: validatedInput.fullName,
+        phoneNumber: validatedPhoneNumber,
         role,
         consentGivenAt,
         consentVersion: "v1.0",

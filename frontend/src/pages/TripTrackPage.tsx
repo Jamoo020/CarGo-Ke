@@ -19,7 +19,7 @@ import {
   onDriverLocationUpdate,
   DriverLocation,
 } from "../lib/socket";
-import { getTrips, getTrip, getTripPayment, confirmPayment, confirmTripCompletion } from "../lib/customer";
+import { getTrip, getTripPayment, confirmPayment, confirmTripCompletion } from "../lib/customer";
 import { listTripInspections, transitionTrip } from "../lib/driver";
 import { Trip } from "../types/customer";
 import { getStoredRouteLocationIssue } from "../lib/routeLocation";
@@ -46,12 +46,13 @@ export default function TripTrackPage() {
 
   useEffect(() => {
     if (!tripId) return;
+    const currentTripId = tripId;
 
     async function loadTrip() {
       try {
         setLoading(true);
-        const response = await getTrips();
-        const foundTrip = response.data?.find((t: Trip) => t.id === tripId);
+        const response = await getTrip(currentTripId);
+        const foundTrip = response.data;
 
         if (!foundTrip) {
           setError("Trip not found");
@@ -238,6 +239,8 @@ export default function TripTrackPage() {
     : calculatedRoute ? formatDuration(calculatedRoute.durationSeconds) : "Driving duration unavailable";
   const tripReference = formatReference("trip", trip.id);
   const assignedDriverName = trip.driver?.user?.fullName?.trim() || "Driver name not provided";
+  const driverPhoneDigits = trip.driver?.user?.phoneNumber?.replace(/\D/g, "") ?? "";
+  const canContactDriver = /^254[17]\d{8}$/.test(driverPhoneDigits);
   const isCompleted = trip.status === "COMPLETED" || trip.status === "DELIVERED";
   const hasArchivedInspections =
     (pickUpInspection && trip.status !== "TRIP_START_PENDING") ||
@@ -294,6 +297,33 @@ export default function TripTrackPage() {
               <span className="trip-meta-status trip-meta-status-warning">Payment pending</span>
             ) : null}
           </div>
+
+          {canContactDriver ? (
+            <div className="trip-driver-contact">
+              <span className="trip-card-label">Driver contact</span>
+              <div className="trip-driver-contact-actions">
+                <a href={`tel:+${driverPhoneDigits}`} aria-label={`Call ${assignedDriverName}`}>
+                  +{driverPhoneDigits}
+                </a>
+                <a
+                  href={`https://wa.me/${driverPhoneDigits}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Message driver on WhatsApp"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M12 2a9.7 9.7 0 0 0-8.3 14.7L2.5 22l5.5-1.2A9.9 9.9 0 1 0 12 2Zm0 17.8a8 8 0 0 1-4.1-1.1l-.4-.2-3.2.7.7-3.1-.3-.5A8 8 0 1 1 12 19.8Z" />
+                    <path d="M16.4 13.8c-.2-.1-1.3-.6-1.5-.7s-.4-.1-.5.1-.6.7-.7.8-.3.2-.5.1a6.4 6.4 0 0 1-1.8-1.1 6.8 6.8 0 0 1-1.2-1.5c-.1-.2 0-.3.1-.4l.4-.5.2-.4c.1-.1 0-.3 0-.4s-.5-1.2-.7-1.6-.4-.3-.5-.3h-.4c-.2 0-.4.1-.6.3a2.5 2.5 0 0 0-.8 1.8 4.3 4.3 0 0 0 .9 2.3 9.8 9.8 0 0 0 3.8 3.4c.5.2.9.4 1.2.5.5.2 1 .2 1.4.1.4-.1 1.3-.5 1.5-1s.2-.9.2-1-.2-.2-.4-.3Z" />
+                  </svg>
+                  WhatsApp
+                </a>
+              </div>
+            </div>
+          ) : (
+            <p className="trip-driver-contact-hidden">
+              Phone number hidden until payment is confirmed.
+            </p>
+          )}
 
           <div className="trip-route-summary">
             <div>

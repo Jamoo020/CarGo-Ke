@@ -2417,6 +2417,47 @@ textarea {
   margin-bottom: 0.9rem;
 }
 
+.trip-driver-contact {
+  margin: 0 0 0.9rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 14px;
+  background: rgba(248, 250, 252, 0.9);
+}
+
+.trip-driver-contact-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+}
+
+.trip-driver-contact-actions a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--navy-900);
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.trip-driver-contact-actions a:hover {
+  text-decoration: underline;
+}
+
+.trip-driver-contact-actions svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  fill: #16a34a;
+}
+
+.trip-driver-contact-hidden {
+  margin: 0 0 0.9rem;
+  color: var(--slate-600);
+  font-size: 0.82rem;
+}
+
 .trip-meta-status {
   display: inline-flex;
   align-items: center;

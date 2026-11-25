@@ -1,12 +1,15 @@
-import { TripStatus, UserRole } from "@prisma/client";
+import { PaymentStatus, TripStatus, UserRole } from "@prisma/client";
 import { prisma } from "../db";
 import { releaseDriverFundsForTripStatus } from "./walletService";
 import { verifyTripParticipation } from "./authorizationService";
-import { transitionTripStatus } from "./tripService";
+import { getTripById, transitionTripStatus } from "./tripService";
 
 jest.mock("../db", () => ({
   prisma: {
     $transaction: jest.fn(),
+    trip: {
+      findUnique: jest.fn(),
+    },
   },
 }));
 
@@ -27,6 +30,59 @@ const mockedPrisma = prisma as jest.Mocked<typeof prisma>;
 const mockedVerifyTrip = verifyTripParticipation as jest.Mock;
 const mockedRelease = releaseDriverFundsForTripStatus as jest.Mock;
 const admin = { userId: "admin-user", role: UserRole.ADMIN };
+
+describe("trip detail driver contact visibility", () => {
+  const trip = {
+    id: "trip-1",
+    status: TripStatus.BOOKED,
+    payment: { status: PaymentStatus.CONFIRMED },
+    driver: {
+      id: "driver-profile",
+      user: { fullName: "Alex Driver", phoneNumber: "254712345678" },
+    },
+  };
+  const customer = { userId: "customer-1", role: UserRole.CUSTOMER };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedVerifyTrip.mockResolvedValue({ id: "trip-1" });
+    (mockedPrisma.trip.findUnique as jest.Mock).mockResolvedValue(trip);
+  });
+
+  it("reveals the phone to the customer after confirmed payment and booking", async () => {
+    const result = await getTripById("trip-1", customer);
+
+    expect(result.driver.user.phoneNumber).toBe("254712345678");
+    expect(result).not.toHaveProperty("payment");
+  });
+
+  it("reveals the phone to an authorized representative after confirmed payment", async () => {
+    const result = await getTripById("trip-1", {
+      userId: "representative-1",
+      role: UserRole.AUTHORIZED_REPRESENTATIVE,
+    });
+
+    expect(result.driver.user.phoneNumber).toBe("254712345678");
+  });
+
+  it.each([
+    ["unconfirmed payment", { ...trip, payment: { status: PaymentStatus.PENDING } }],
+    ["pre-booking trip", { ...trip, status: TripStatus.PAYMENT_PENDING }],
+    ["cancelled trip", { ...trip, status: TripStatus.CANCELLED }],
+  ])("masks the phone for a %s", async (_caseName, tripRecord) => {
+    (mockedPrisma.trip.findUnique as jest.Mock).mockResolvedValue(tripRecord);
+
+    const result = await getTripById("trip-1", customer);
+
+    expect(result.driver.user.phoneNumber).toBeNull();
+  });
+
+  it("does not reveal the phone to an admin viewer", async () => {
+    const result = await getTripById("trip-1", admin);
+
+    expect(result.driver.user.phoneNumber).toBeNull();
+  });
+});
 
 function transactionHarness(initialStatus: TripStatus, conflict = false, cancellationPending = false) {
   let currentStatus = initialStatus;

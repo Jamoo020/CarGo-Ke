@@ -20,6 +20,22 @@ export function validateEmailInput(value: unknown): string {
   return validateEmail(value);
 }
 
+export function normalizeKenyanPhoneNumber(
+  value: unknown,
+  errorMessage = "Enter a valid Kenyan mobile phone number",
+): string {
+  if (typeof value !== "string") {
+    throw new AppError(errorMessage, 400);
+  }
+
+  const digits = value.replace(/\D/g, "");
+  const normalized = digits.startsWith("0") ? `254${digits.slice(1)}` : digits;
+  if (!/^254[17]\d{8}$/.test(normalized)) {
+    throw new AppError(errorMessage, 400);
+  }
+  return normalized;
+}
+
 function validatePasswordType(value: unknown): string {
   if (typeof value !== "string") {
     throw new AppError("Invalid input types", 400);

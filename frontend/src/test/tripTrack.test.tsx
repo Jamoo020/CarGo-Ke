@@ -3,14 +3,14 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import TripTrackPage from "../pages/TripTrackPage";
 
-const { mockGetTrips, mockListTripInspections } = vi.hoisted(() => ({
-  mockGetTrips: vi.fn(),
+const { mockGetTrip, mockListTripInspections } = vi.hoisted(() => ({
+  mockGetTrip: vi.fn(),
   mockListTripInspections: vi.fn(),
 }));
 
 vi.mock("../lib/customer", async () => {
   const actual = await vi.importActual<typeof import("../lib/customer")>("../lib/customer");
-  return { ...actual, getTrips: mockGetTrips };
+  return { ...actual, getTrip: mockGetTrip };
 });
 
 vi.mock("../lib/driver", async () => {
@@ -32,21 +32,19 @@ describe("TripTrackPage inspection archive", () => {
   });
 
   it("shows saved pickup and delivery inspections after the trip is completed", async () => {
-    mockGetTrips.mockResolvedValue({
-      data: [
-        {
-          id: "trip-completed",
-          status: "COMPLETED",
-          transportRequest: {
-            origin: "Nairobi",
-            destination: "Mombasa",
-            pickupLatitude: -1.2921,
-            pickupLongitude: 36.8219,
-            destinationLatitude: -4.0435,
-            destinationLongitude: 39.6682,
-          },
+    mockGetTrip.mockResolvedValue({
+      data: {
+        id: "trip-completed",
+        status: "COMPLETED",
+        transportRequest: {
+          origin: "Nairobi",
+          destination: "Mombasa",
+          pickupLatitude: -1.2921,
+          pickupLongitude: 36.8219,
+          destinationLatitude: -4.0435,
+          destinationLongitude: 39.6682,
         },
-      ],
+      },
     });
     mockListTripInspections.mockResolvedValue({
       data: [
@@ -80,25 +78,24 @@ describe("TripTrackPage inspection archive", () => {
     expect(await screen.findByText("Delivery inspection")).toBeInTheDocument();
     expect(screen.getByText("12000")).toBeInTheDocument();
     expect(screen.getByText("12500")).toBeInTheDocument();
+    expect(screen.getByText("Phone number hidden until payment is confirmed.")).toBeInTheDocument();
     await waitFor(() => expect(mockListTripInspections).toHaveBeenCalledWith("trip-completed"));
   });
 
   it("keeps the pickup inspection available during delivery review", async () => {
-    mockGetTrips.mockResolvedValue({
-      data: [
-        {
-          id: "trip-delivery-pending",
-          status: "DELIVERY_PENDING",
-          transportRequest: {
-            origin: "Nairobi",
-            destination: "Mombasa",
-            pickupLatitude: -1.2921,
-            pickupLongitude: 36.8219,
-            destinationLatitude: -4.0435,
-            destinationLongitude: 39.6682,
-          },
+    mockGetTrip.mockResolvedValue({
+      data: {
+        id: "trip-delivery-pending",
+        status: "DELIVERY_PENDING",
+        transportRequest: {
+          origin: "Nairobi",
+          destination: "Mombasa",
+          pickupLatitude: -1.2921,
+          pickupLongitude: 36.8219,
+          destinationLatitude: -4.0435,
+          destinationLongitude: 39.6682,
         },
-      ],
+      },
     });
     mockListTripInspections.mockResolvedValue({
       data: [
@@ -135,27 +132,25 @@ describe("TripTrackPage inspection archive", () => {
 
   it("shows readable trip details without rendering the internal trip UUID", async () => {
     const tripId = "5738b245-b913-4863-b571-c79b10674576";
-    mockGetTrips.mockResolvedValue({
-      data: [
-        {
-          id: tripId,
-          status: "IN_TRANSIT",
-          createdAt: "2026-01-15T10:30:00.000Z",
-          driver: { user: { fullName: "Alex Driver" } },
-          transportRequest: {
-            origin: "51.5074, -0.1277",
-            destination: "Mombasa Port",
-            pickupAddress: "Nairobi CBD",
-            pickupLatitude: -1.2921,
-            pickupLongitude: 36.8219,
-            destinationLatitude: -4.0435,
-            destinationLongitude: 39.6682,
-            distanceMeters: 120000,
-            estimatedDurationSeconds: 7200,
-            vehicleDetail: { year: 2020, make: "Toyota", model: "Corolla" },
-          },
+    mockGetTrip.mockResolvedValue({
+      data: {
+        id: tripId,
+        status: "IN_TRANSIT",
+        createdAt: "2026-01-15T10:30:00.000Z",
+        driver: { user: { fullName: "Alex Driver", phoneNumber: "254712345678" } },
+        transportRequest: {
+          origin: "51.5074, -0.1277",
+          destination: "Mombasa Port",
+          pickupAddress: "Nairobi CBD",
+          pickupLatitude: -1.2921,
+          pickupLongitude: 36.8219,
+          destinationLatitude: -4.0435,
+          destinationLongitude: 39.6682,
+          distanceMeters: 120000,
+          estimatedDurationSeconds: 7200,
+          vehicleDetail: { year: 2020, make: "Toyota", model: "Corolla" },
         },
-      ],
+      },
     });
     mockListTripInspections.mockResolvedValue({ data: [] });
 
@@ -168,6 +163,14 @@ describe("TripTrackPage inspection archive", () => {
     );
 
     expect(await screen.findByText("Alex Driver")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Call Alex Driver" })).toHaveAttribute(
+      "href",
+      "tel:+254712345678",
+    );
+    expect(screen.getByRole("link", { name: "Message driver on WhatsApp" })).toHaveAttribute(
+      "href",
+      "https://wa.me/254712345678",
+    );
     expect(screen.getAllByText("Nairobi CBD").length).toBeGreaterThan(1);
     expect(screen.getAllByText("Mombasa Port").length).toBeGreaterThan(1);
     expect(screen.getAllByText("In transit").length).toBeGreaterThan(0);

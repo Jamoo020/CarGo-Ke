@@ -11,6 +11,7 @@ export default function RegisterPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [fullName, setFullName] = useState("");
+  const [phoneNumber, setPhoneNumber] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -20,6 +21,7 @@ export default function RegisterPage() {
   );
   const [error, setError] = useState<string | null>(null);
   const [emailError, setEmailError] = useState("");
+  const [phoneNumberError, setPhoneNumberError] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const [termsError, setTermsError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -28,6 +30,7 @@ export default function RegisterPage() {
     event.preventDefault();
     setError(null);
     setEmailError("");
+    setPhoneNumberError("");
     setPasswordError("");
     setTermsError("");
     let isValid = true;
@@ -36,6 +39,14 @@ export default function RegisterPage() {
       isValid = false;
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setEmailError("Enter a valid email address.");
+      isValid = false;
+    }
+    const phoneDigits = phoneNumber.replace(/\D/g, "");
+    const normalizedPhoneNumber = phoneDigits.startsWith("0")
+      ? `254${phoneDigits.slice(1)}`
+      : phoneDigits;
+    if (role === "DRIVER" && !/^254[17]\d{8}$/.test(normalizedPhoneNumber)) {
+      setPhoneNumberError("Enter a valid Kenyan mobile number.");
       isValid = false;
     }
     if (!password) {
@@ -56,6 +67,7 @@ export default function RegisterPage() {
         email: email.trim(),
         password,
         fullName: fullName.trim() || undefined,
+        ...(role === "DRIVER" ? { phoneNumber: normalizedPhoneNumber } : {}),
         role,
         acceptedTerms: true,
       });
@@ -88,7 +100,10 @@ export default function RegisterPage() {
               className="auth-role-choice"
               role="radio"
               aria-checked={role === entry}
-              onClick={() => setRole(entry)}
+              onClick={() => {
+                setRole(entry);
+                setPhoneNumberError("");
+              }}
               onKeyDown={(event) => {
                 if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
                 event.preventDefault();
@@ -110,6 +125,29 @@ export default function RegisterPage() {
         <label htmlFor="register-full-name">Full name <span className="auth-optional">(optional)</span></label>
         <input id="register-full-name" name="fullName" type="text" value={fullName} onChange={(event) => setFullName(event.target.value)} autoComplete="name" />
       </div>
+      {role === "DRIVER" ? (
+        <div className={`auth-field${phoneNumberError ? " has-error" : ""}`}>
+          <label htmlFor="register-phone-number">Mobile phone number</label>
+          <input
+            id="register-phone-number"
+            name="phoneNumber"
+            type="tel"
+            inputMode="tel"
+            value={phoneNumber}
+            onChange={(event) => setPhoneNumber(event.target.value)}
+            autoComplete="tel"
+            placeholder="0712 345 678"
+            required
+            aria-invalid={Boolean(phoneNumberError)}
+            aria-describedby={phoneNumberError ? "register-phone-number-error" : undefined}
+          />
+          {phoneNumberError ? (
+            <p className="auth-field-error" id="register-phone-number-error" role="alert">
+              {phoneNumberError}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       <div className={`auth-field${emailError ? " has-error" : ""}`}>
         <label htmlFor="register-email">Email address</label>
         <input

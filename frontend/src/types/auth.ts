@@ -6,6 +6,7 @@ export interface User {
   id: string;
   email: string;
   fullName: string | null;
+  phoneNumber?: string | null;
   role: UserRole;
   accountStatus: AccountStatus;
   createdAt: string;
@@ -28,6 +29,7 @@ export interface RegisterRequest {
   email: string;
   password: string;
   fullName?: string;
+  phoneNumber?: string;
   role: UserRole;
   acceptedTerms: boolean;
 }

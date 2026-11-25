@@ -26,7 +26,7 @@ function getAuthAuditContext(req: Request): AuthAuditRequestContext {
 
 export async function register(req: Request, res: Response, next: NextFunction) {
   try {
-    const { email, password, fullName, role, acceptedTerms } = req.body;
+    const { email, password, fullName, phoneNumber, role, acceptedTerms } = req.body;
 
     if (!email || !password || !role) {
       throw new AppError("Missing required registration fields", 400);
@@ -43,6 +43,7 @@ export async function register(req: Request, res: Response, next: NextFunction) 
       role,
       acceptedTerms,
       getAuthAuditContext(req),
+      phoneNumber,
     );
     res.status(201).json({ data: sanitizeUser(user) });
   } catch (error) {
