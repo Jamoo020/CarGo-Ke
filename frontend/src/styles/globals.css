@@ -2271,6 +2271,53 @@ textarea {
   transform: translateY(-1px);
 }
 
+.account-settings-page {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.account-settings-page > h1,
+.account-settings-page > p {
+  margin-top: 0;
+}
+
+.account-danger-zone {
+  margin-top: 1.5rem;
+  padding: 1.25rem;
+  border: 1px solid rgba(220, 38, 38, 0.35);
+  border-radius: 16px;
+  background: rgba(254, 242, 242, 0.65);
+}
+
+.account-danger-zone h2 {
+  margin-top: 0;
+  color: #991b1b;
+}
+
+.account-delete-dialog {
+  width: min(440px, calc(100% - 2rem));
+  padding: 1.5rem;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 18px;
+  color: var(--navy-900);
+  box-shadow: 0 26px 60px rgba(15, 23, 42, 0.24);
+}
+
+.account-delete-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.56);
+}
+
+.account-delete-dialog h2 {
+  margin-top: 0;
+}
+
+.account-delete-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
 .action-panel {
   display: flex;
   gap: 0.75rem;

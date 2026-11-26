@@ -19,6 +19,7 @@ export function getRoleNavigationLinks(role?: UserRole | string) {
       { label: "Trips", to: "/admin/trips" },
       { label: "Payments", to: "/admin/payments" },
       { label: "Audit Logs", to: "/admin/audit-logs" },
+      { label: "Account", to: "/account" },
     ];
   }
 
@@ -28,6 +29,7 @@ export function getRoleNavigationLinks(role?: UserRole | string) {
       { label: "Available Jobs", to: "/driver/requests" },
       { label: "Trips", to: "/driver/trips" },
       { label: "Wallet", to: "/driver/wallet" },
+      { label: "Account", to: "/account" },
     ];
   }
 
@@ -35,5 +37,6 @@ export function getRoleNavigationLinks(role?: UserRole | string) {
     { label: "Home", to: "/customer" },
     { label: "Requests", to: "/customer/requests" },
     { label: "New Request", to: "/customer/requests/new" },
+    { label: "Account", to: "/account" },
   ];
 }

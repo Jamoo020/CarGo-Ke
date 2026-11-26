@@ -29,6 +29,7 @@ export interface RegisterRequest {
   password: string;
   fullName?: string;
   role: UserRole;
+  acceptedTerms: boolean;
 }
 
 export interface RegisterResponse {

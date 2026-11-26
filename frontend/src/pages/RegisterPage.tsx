@@ -13,6 +13,7 @@ export default function RegisterPage() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const initialRole = searchParams.get("role");
   const [role, setRole] = useState<UserRole>(
     initialRole === "DRIVER" ? "DRIVER" : "CUSTOMER",
@@ -20,6 +21,7 @@ export default function RegisterPage() {
   const [error, setError] = useState<string | null>(null);
   const [emailError, setEmailError] = useState("");
   const [passwordError, setPasswordError] = useState("");
+  const [termsError, setTermsError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   async function handleSubmit(event: FormEvent) {
@@ -27,6 +29,7 @@ export default function RegisterPage() {
     setError(null);
     setEmailError("");
     setPasswordError("");
+    setTermsError("");
     let isValid = true;
     if (!email.trim()) {
       setEmailError("Enter an email address.");
@@ -37,6 +40,10 @@ export default function RegisterPage() {
     }
     if (!password) {
       setPasswordError("Create a password.");
+      isValid = false;
+    }
+    if (!acceptedTerms) {
+      setTermsError("You must accept the Privacy Policy and Terms of Service to register.");
       isValid = false;
     }
     if (!isValid) {
@@ -50,6 +57,7 @@ export default function RegisterPage() {
         password,
         fullName: fullName.trim() || undefined,
         role,
+        acceptedTerms: true,
       });
       navigate("/login", { replace: true, state: { registrationSuccess: true } });
     } catch (caughtError) {
@@ -126,6 +134,31 @@ export default function RegisterPage() {
         onChange={setPassword}
         error={passwordError}
       />
+      <div className={`auth-field${termsError ? " has-error" : ""}`}>
+        <label className="auth-consent-label" htmlFor="register-accepted-terms">
+          <input
+            id="register-accepted-terms"
+            name="acceptedTerms"
+            type="checkbox"
+            checked={acceptedTerms}
+            onChange={(event) => {
+              setAcceptedTerms(event.target.checked);
+              if (event.target.checked) setTermsError("");
+            }}
+            required
+            aria-invalid={Boolean(termsError)}
+            aria-describedby={termsError ? "register-terms-error" : undefined}
+          />
+          {" "}I agree to the{" "}
+          <Link to="/privacy">Privacy Policy</Link> and{" "}
+          <Link to="/terms">Terms of Service</Link>.
+        </label>
+        {termsError ? (
+          <p className="auth-field-error" id="register-terms-error" role="alert">
+            {termsError}
+          </p>
+        ) : null}
+      </div>
     </AuthForm>
   );
 }

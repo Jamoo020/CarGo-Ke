@@ -7,6 +7,7 @@ import LoginPage from "../pages/LoginPage";
 import RegisterPage from "../pages/RegisterPage";
 import ProtectedRoute from "../components/guard/ProtectedRoute";
 import RoleRoute from "../components/guard/RoleRoute";
+import AccountSettingsPage from "../pages/AccountSettingsPage";
 import { clearToken } from "../lib/storage";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -348,15 +349,91 @@ describe("frontend auth flows", () => {
     await userEvent.click(screen.getByRole("radio", { name: /transporter/i }));
     await userEvent.click(screen.getByRole("button", { name: /create account/i }));
 
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "You must accept the Privacy Policy and Terms of Service to register.",
+    );
+    expect(mockRegister).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("checkbox"));
+    await userEvent.click(screen.getByRole("button", { name: /create account/i }));
+
     await waitFor(() => {
       expect(mockRegister).toHaveBeenCalledWith({
         email: "driver@example.com",
         password: "Password123!",
         fullName: "Driver User",
         role: "DRIVER",
+        acceptedTerms: true,
       });
     });
   }, 15000);
+
+  it("shows account deletion in navigation and logs out after confirmed deletion", async () => {
+    localStorage.setItem("cargo_kenya_token", "stored-token");
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 204,
+      text: async () => "",
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const dialogPrototype = HTMLDialogElement.prototype;
+    const originalShowModal = Object.getOwnPropertyDescriptor(dialogPrototype, "showModal");
+    const originalClose = Object.getOwnPropertyDescriptor(dialogPrototype, "close");
+    Object.defineProperty(dialogPrototype, "showModal", {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.setAttribute("open", "");
+      },
+    });
+    Object.defineProperty(dialogPrototype, "close", {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.removeAttribute("open");
+      },
+    });
+
+    try {
+      render(
+        <MemoryRouter initialEntries={["/account"]}>
+          <App />
+        </MemoryRouter>,
+      );
+
+      expect(await screen.findByRole("heading", { name: "Danger Zone" })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/account");
+
+      await userEvent.click(screen.getByRole("button", { name: "Delete My Account" }));
+      expect(screen.getByRole("dialog")).toHaveTextContent(
+        "Are you sure? This will anonymize your data and you will be logged out.",
+      );
+      await userEvent.click(screen.getByRole("button", { name: "Confirm deletion" }));
+
+      await waitFor(() => {
+        expect(screen.getAllByRole("link", { name: /Request vehicle transport/i }).length).toBeGreaterThan(0);
+      });
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining("/api/users/me"),
+        expect.objectContaining({
+          method: "DELETE",
+          headers: expect.any(Headers),
+        }),
+      );
+      expect(localStorage.getItem("cargo_kenya_token")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+      if (originalShowModal) {
+        Object.defineProperty(dialogPrototype, "showModal", originalShowModal);
+      } else {
+        Reflect.deleteProperty(dialogPrototype, "showModal");
+      }
+      if (originalClose) {
+        Object.defineProperty(dialogPrototype, "close", originalClose);
+      } else {
+        Reflect.deleteProperty(dialogPrototype, "close");
+      }
+    }
+  });
 
   it("clears an inactive session when the authenticated user endpoint rejects it", async () => {
     localStorage.setItem("cargo_kenya_token", "stored-token");

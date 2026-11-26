@@ -33,6 +33,7 @@ import AuthLayout from "../components/auth/AuthLayout";
 import ForgotPasswordPage from "../pages/ForgotPasswordPage";
 import ResetPasswordPage from "../pages/ResetPasswordPage";
 import HelpCenterPage from "../pages/HelpCenterPage";
+import AccountSettingsPage from "../pages/AccountSettingsPage";
 
 const publicInfoRoutes = [
   "/about",
@@ -69,6 +70,7 @@ export default function AppRoutes() {
       </Route>
 
       <Route element={<ProtectedRoute />}>
+        <Route path="/account" element={<AccountSettingsPage />} />
         <Route path="/customer" element={<RoleRoute allowedRoles={["CUSTOMER", "AUTHORIZED_REPRESENTATIVE"]}><CustomerDashboardPage /></RoleRoute>} />
         <Route path="/customer/requests" element={<RoleRoute allowedRoles={["CUSTOMER", "AUTHORIZED_REPRESENTATIVE"]}><CustomerRequestsPage /></RoleRoute>} />
         <Route path="/customer/requests/new" element={<RoleRoute allowedRoles={["CUSTOMER", "AUTHORIZED_REPRESENTATIVE"]}><CreateTransportRequestPage /></RoleRoute>} />

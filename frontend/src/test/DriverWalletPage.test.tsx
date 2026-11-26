@@ -50,8 +50,8 @@ describe("DriverWalletPage installment schedule", () => {
     renderWalletPage();
 
     expect(await screen.findByText("First release")).toBeInTheDocument();
-    const firstReleaseRow = screen.getByText("First release").closest(".driver-wallet-breakdown-row");
-    const finalReleaseRow = screen.getByText("Final release").closest(".driver-wallet-breakdown-row");
+    const firstReleaseRow = screen.getByText("First release").closest<HTMLElement>(".driver-wallet-breakdown-row");
+    const finalReleaseRow = screen.getByText("Final release").closest<HTMLElement>(".driver-wallet-breakdown-row");
 
     expect(firstReleaseRow).not.toBeNull();
     expect(finalReleaseRow).not.toBeNull();
@@ -80,8 +80,8 @@ describe("DriverWalletPage installment schedule", () => {
     renderWalletPage();
 
     expect(await screen.findByText("First release")).toBeInTheDocument();
-    const firstReleaseRow = screen.getByText("First release").closest(".driver-wallet-breakdown-row");
-    const finalReleaseRow = screen.getByText("Final release").closest(".driver-wallet-breakdown-row");
+    const firstReleaseRow = screen.getByText("First release").closest<HTMLElement>(".driver-wallet-breakdown-row");
+    const finalReleaseRow = screen.getByText("Final release").closest<HTMLElement>(".driver-wallet-breakdown-row");
 
     expect(firstReleaseRow).not.toBeNull();
     expect(finalReleaseRow).not.toBeNull();
