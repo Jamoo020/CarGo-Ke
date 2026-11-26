@@ -139,16 +139,22 @@ function isConcurrentDatabaseWrite(error: unknown): boolean {
   );
 }
 
+function withoutTripLicensePhoto<T extends { tripLicensePhotoUrl: string | null }>(trip: T): T {
+  return { ...trip, tripLicensePhotoUrl: null };
+}
+
 export async function listTrips(currentUser: CurrentUser) {
   if (currentUser.role === UserRole.ADMIN) {
-    return prisma.trip.findMany({ include: TRIP_PRESENTATION_INCLUDE });
+    const trips = await prisma.trip.findMany({ include: TRIP_PRESENTATION_INCLUDE });
+    return trips.map(withoutTripLicensePhoto);
   }
 
   if (currentUser.role === UserRole.CUSTOMER) {
-    return prisma.trip.findMany({
+    const trips = await prisma.trip.findMany({
       where: { customerId: currentUser.userId },
       include: TRIP_PRESENTATION_INCLUDE,
     });
+    return trips.map(withoutTripLicensePhoto);
   }
 
   if (currentUser.role === UserRole.AUTHORIZED_REPRESENTATIVE) {
@@ -160,18 +166,20 @@ export async function listTrips(currentUser: CurrentUser) {
     if (customerIds.length === 0) {
       return [];
     }
-    return prisma.trip.findMany({
+    const trips = await prisma.trip.findMany({
       where: { customerId: { in: customerIds } },
       include: TRIP_PRESENTATION_INCLUDE,
     });
+    return trips.map(withoutTripLicensePhoto);
   }
 
   if (currentUser.role === UserRole.DRIVER) {
     const driver = await getDriverForCurrentUser(currentUser);
-    return prisma.trip.findMany({
+    const trips = await prisma.trip.findMany({
       where: { driverId: driver.id },
       include: TRIP_PRESENTATION_INCLUDE,
     });
+    return trips.map(withoutTripLicensePhoto);
   }
 
   throw new AppError("Unauthorized", 401);
@@ -187,7 +195,12 @@ export async function getTripById(tripId: string, currentUser: CurrentUser) {
     throw new AppError("Trip not found", 404);
   }
 
-  const { payment, driver, ...tripDetails } = trip;
+  const { payment, driver, tripLicensePhotoUrl, ...tripDetails } = trip;
+  const completedTrips = currentUser.role === UserRole.DRIVER
+    ? await prisma.trip.count({
+      where: { driverId: trip.driverId, status: TripStatus.COMPLETED },
+    })
+    : 3;
   const canViewDriverPhone = (
     currentUser.role === UserRole.CUSTOMER
     || currentUser.role === UserRole.AUTHORIZED_REPRESENTATIVE
@@ -197,6 +210,12 @@ export async function getTripById(tripId: string, currentUser: CurrentUser) {
 
   return {
     ...tripDetails,
+    ...(currentUser.role === UserRole.DRIVER
+      ? {
+        tripLicensePhotoUrl,
+        requiresTripLicensePhoto: completedTrips < 3,
+      }
+      : {}),
     driver: {
       id: driver.id,
       verified: driver.verified,
@@ -313,6 +332,20 @@ export async function transitionTripStatus(
       if (!existingDeliveryInspection) {
         throw new AppError("Delivery confirmation requires a delivery inspection record", 400);
       }
+
+      const completedTrips = await executor.trip.count({
+        where: {
+          driverId: trip.driverId,
+          status: TripStatus.COMPLETED,
+        },
+      });
+
+      if (completedTrips < 3 && !trip.tripLicensePhotoUrl?.trim()) {
+        throw new AppError(
+          "Upload a current photo of your driver's license before delivery can be confirmed",
+          400,
+        );
+      }
     }
 
     const tripUpdate = await executor.trip.updateMany({
@@ -348,7 +381,7 @@ export async function transitionTripStatus(
       });
     }
 
-    return updated;
+    return currentUser.role === UserRole.DRIVER ? updated : withoutTripLicensePhoto(updated);
   };
 
   if (tx) {

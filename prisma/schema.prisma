@@ -282,6 +282,7 @@ model Trip {
   authorizedRepresentativeId String?
   driver                     Driver           @relation(fields: [driverId], references: [id])
   driverId                   String
+  tripLicensePhotoUrl        String?
   vehicleDetail              VehicleDetail    @relation(fields: [vehicleDetailId], references: [id])
   vehicleDetailId            String
   status                     TripStatus       @default(REQUESTED)
@@ -310,6 +311,8 @@ model Trip {
   inspections                Inspection[]
   gpsLocations               GpsLocation[]
   milestones                 TripMilestone[]
+
+  @@index([driverId, status])
 }
 
 enum InspectionType {

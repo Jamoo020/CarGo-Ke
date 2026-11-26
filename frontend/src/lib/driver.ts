@@ -99,6 +99,12 @@ export function transitionTrip(tripId: string, action: string, payload: any = {}
   return apiPost<{ data: any }>(`/api/trips/${tripId}/transitions`, { action, ...payload });
 }
 
+export function uploadTripLicensePhoto(tripId: string, file: File) {
+  const formData = new FormData();
+  formData.append("file", file);
+  return apiPost<{ data: { url: string } }>(`/api/trips/${tripId}/license-photo`, formData);
+}
+
 export function createInspection(
   tripId: string,
   payload: {

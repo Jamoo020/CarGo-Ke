@@ -13,6 +13,7 @@ const mockCreateQuote = vi.fn();
 const mockGetTrip = vi.fn();
 const mockTransitionTrip = vi.fn();
 const mockUploadTripInspectionPhoto = vi.fn();
+const mockUploadTripLicensePhoto = vi.fn();
 const mockGetMyDriverVerification = vi.fn();
 const mockSubmitDriverVerification = vi.fn();
 
@@ -36,6 +37,8 @@ vi.mock("../lib/driver", async () => {
     createQuote: (...args: Parameters<typeof actual.createQuote>) => mockCreateQuote(...args),
     getTrip: (...args: Parameters<typeof actual.getTrip>) => mockGetTrip(...args),
     transitionTrip: (...args: Parameters<typeof actual.transitionTrip>) => mockTransitionTrip(...args),
+    uploadTripLicensePhoto: (...args: Parameters<typeof actual.uploadTripLicensePhoto>) =>
+      mockUploadTripLicensePhoto(...args),
     uploadTripInspectionPhoto: (...args: Parameters<typeof actual.uploadTripInspectionPhoto>) =>
       mockUploadTripInspectionPhoto(...args),
   };
@@ -50,6 +53,7 @@ beforeEach(() => {
   mockCreateQuote.mockReset();
   mockGetTrip.mockReset();
   mockTransitionTrip.mockReset();
+  mockUploadTripLicensePhoto.mockReset();
   mockUploadTripInspectionPhoto.mockReset();
   mockGetMyDriverVerification.mockReset();
   mockSubmitDriverVerification.mockReset();
@@ -227,6 +231,39 @@ describe("driver frontend workflows", () => {
     await waitFor(() => {
       expect(mockTransitionTrip).toHaveBeenCalledWith(tripId, "beginPickup");
       expect(screen.getAllByText(/Pickup pending/i).length).toBeGreaterThan(0);
+    });
+  });
+
+  it("prompts for and uploads a license photo for the driver's first three trips", async () => {
+    const user = userEvent.setup();
+    const tripId = "trip-license-photo";
+    const photo = new File(["license photo"], "license.jpg", { type: "image/jpeg" });
+    const url = `/api/trips/${tripId}/license-photo/0123456789abcdef0123456789abcdef.jpg`;
+    localStorage.setItem("cargo_kenya_token", "token");
+    mockGetTrip.mockResolvedValue({
+      data: {
+        id: tripId,
+        status: "IN_TRANSIT",
+        driverFee: 1500,
+        requiresTripLicensePhoto: true,
+        tripLicensePhotoUrl: null,
+        transportRequest: { origin: "Nairobi", destination: "Mombasa" },
+      },
+    });
+    mockUploadTripLicensePhoto.mockResolvedValue({ data: { url } });
+
+    render(
+      <MemoryRouter initialEntries={[`/driver/trips/${tripId}`]}>
+        <App />
+      </MemoryRouter>,
+    );
+
+    const input = await screen.findByLabelText(/upload license photo/i);
+    await user.upload(input, photo);
+
+    await waitFor(() => {
+      expect(mockUploadTripLicensePhoto).toHaveBeenCalledWith(tripId, photo);
+      expect(screen.getByText(/license photo uploaded for this trip/i)).toBeInTheDocument();
     });
   });
 

@@ -1630,6 +1630,23 @@ textarea {
   gap: 1.2rem;
 }
 
+.driver-trip-license-photo-panel {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.driver-trip-license-photo-panel h2,
+.driver-trip-license-photo-panel p {
+  margin: 0;
+}
+
+.driver-trip-license-photo-upload {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 420px;
+  font-weight: 700;
+}
+
 .driver-trip-header {
   display: flex;
   align-items: center;

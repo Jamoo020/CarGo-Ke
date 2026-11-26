@@ -39,6 +39,7 @@ function setupCompletionHarness(options: {
     id: "trip-1",
     transportRequestId: "request-1",
     status: options.status ?? TripStatus.DELIVERED,
+    tripLicensePhotoUrl: "/api/trips/trip-1/license-photo/private.jpg",
     bookingAmount: 23_540,
     driverCompletionConfirmedAt: options.driverConfirmationId ? new Date() : null as Date | null,
     driverCompletionConfirmedById: options.driverConfirmationId ?? null as string | null,
@@ -138,6 +139,14 @@ describe("independent trip completion confirmations", () => {
     });
     expect(mockedRelease).toHaveBeenCalledTimes(1);
     expect(mockedRelease.mock.calls[0][1]).toMatchObject({ status: TripStatus.COMPLETED });
+  });
+
+  it("does not return the private trip license photo URL to the customer", async () => {
+    const harness = setupCompletionHarness({ driverConfirmationId: driver.userId });
+
+    const result = await confirmTripCompletionTx(harness.tx as never, "trip-1", customer);
+
+    expect(result.tripLicensePhotoUrl).toBeNull();
   });
 
   it("does not let one user satisfy both party confirmations", async () => {

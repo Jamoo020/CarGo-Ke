@@ -93,6 +93,8 @@ export interface Trip {
   carGoFee?: number | null;
   driverAmountReleased: number;
   driverAmountRemaining: number;
+  tripLicensePhotoUrl?: string | null;
+  requiresTripLicensePhoto?: boolean;
   driverCompletionConfirmedAt?: string | null;
   driverCompletionConfirmedById?: string | null;
   customerCompletionConfirmedAt?: string | null;

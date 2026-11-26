@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import Map from "../components/map/Map";
-import { confirmTripCompletion, createInspection, getTrip, transitionTrip, uploadTripInspectionPhoto } from "../lib/driver";
+import InspectionEvidenceGallery from "../components/trips/InspectionEvidenceGallery";
+import { confirmTripCompletion, createInspection, getTrip, transitionTrip, uploadTripInspectionPhoto, uploadTripLicensePhoto } from "../lib/driver";
 import { getApiUrl } from "../lib/api";
 import { Trip } from "../types/customer";
 import { getStoredRouteLocationIssue } from "../lib/routeLocation";
@@ -97,6 +98,8 @@ export default function DriverTripDetailPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [inspectionSubmitting, setInspectionSubmitting] = useState(false);
   const [inspectionError, setInspectionError] = useState<string | null>(null);
+  const [licensePhotoUploading, setLicensePhotoUploading] = useState(false);
+  const [licensePhotoError, setLicensePhotoError] = useState<string | null>(null);
   const [inspectionPhotoUploads, setInspectionPhotoUploads] = useState<Array<{ file: File; preview: string; uploading: boolean; url?: string; error?: string }>>([]);
   const [inspectionForm, setInspectionForm] = useState({
     odometer: "",
@@ -118,7 +121,9 @@ export default function DriverTripDetailPage() {
       try {
         const res = await getTrip(id);
         if (!mounted) return;
-        setTrip(res.data ?? null);
+        setTrip((current) => current && res.data
+          ? { ...current, ...res.data }
+          : res.data ?? null);
         setError(null);
       } catch (e: any) {
         setError(e?.error ?? "Failed to load trip");
@@ -139,7 +144,9 @@ export default function DriverTripDetailPage() {
     setActionError(null);
     try {
       const res = await transitionTrip(tripId, action);
-      setTrip(res.data ?? null);
+      setTrip((current) => current && res.data
+        ? { ...current, ...res.data }
+        : res.data ?? null);
     } catch (e: any) {
       setActionError(e?.error ?? "Action failed");
     } finally {
@@ -158,6 +165,30 @@ export default function DriverTripDetailPage() {
       setActionError(error?.error ?? "Unable to confirm trip completion.");
     } finally {
       setActionLoading(false);
+    }
+  }
+
+  async function handleLicensePhotoInput(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file || !tripId) return;
+
+    setLicensePhotoUploading(true);
+    setLicensePhotoError(null);
+    try {
+      const response = await uploadTripLicensePhoto(tripId, file);
+      setTrip((current) => current
+        ? { ...current, tripLicensePhotoUrl: response.data.url }
+        : current);
+    } catch (uploadError) {
+      const message = uploadError instanceof Error
+        ? uploadError.message
+        : typeof uploadError === "object" && uploadError !== null && "error" in uploadError && typeof uploadError.error === "string"
+          ? uploadError.error
+          : "Unable to upload the driver license photo.";
+      setLicensePhotoError(message);
+    } finally {
+      setLicensePhotoUploading(false);
     }
   }
 
@@ -618,6 +649,38 @@ export default function DriverTripDetailPage() {
           )}
         </div>
       </div>
+
+      {trip.requiresTripLicensePhoto && (
+        <div className="trip-detail-panel driver-trip-license-photo-panel" style={{ marginTop: 24 }}>
+          <span className="eyebrow">First three completed trips requirement</span>
+          <h2>Physical driver’s license photo</h2>
+          <p>
+            Upload a clear, current photo of your physical driver’s license. This is required before the customer can confirm delivery.
+          </p>
+          {licensePhotoError && <div className="error-box" role="alert">{licensePhotoError}</div>}
+          {trip.tripLicensePhotoUrl ? (
+            <>
+              <div className="success-box" role="status">License photo uploaded for this trip.</div>
+              <InspectionEvidenceGallery photoUrls={[trip.tripLicensePhotoUrl]} title="Trip driver license" />
+            </>
+          ) : trip.status === "DELIVERED" || trip.status === "COMPLETED" ? (
+            <div className="error-box" role="alert">
+              This trip is already past delivery confirmation and has no license photo. Contact support.
+            </div>
+          ) : (
+            <label className="driver-trip-license-photo-upload">
+              <span>{licensePhotoUploading ? "Uploading license photo…" : "Upload license photo"}</span>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                aria-label="Upload license photo"
+                disabled={licensePhotoUploading}
+                onChange={handleLicensePhotoInput}
+              />
+            </label>
+          )}
+        </div>
+      )}
 
       {currentLifecycleCard && (
         <div className="trip-detail-panel" style={{ marginTop: 24 }}>

@@ -97,7 +97,13 @@ describe("trip detail driver contact visibility", () => {
   });
 });
 
-function transactionHarness(initialStatus: TripStatus, conflict = false, cancellationPending = false) {
+function transactionHarness(
+  initialStatus: TripStatus,
+  conflict = false,
+  cancellationPending = false,
+  completedTrips = 0,
+  tripLicensePhotoUrl: string | null = null,
+) {
   let currentStatus = initialStatus;
   let currentReleased = 0;
   const tx = {
@@ -114,11 +120,13 @@ function transactionHarness(initialStatus: TripStatus, conflict = false, cancell
         id: "trip-1",
         transportRequestId: "request-1",
         driverId: "driver-profile",
+        tripLicensePhotoUrl,
         status: currentStatus,
         driverFee: 100,
         driverAmountReleased: currentReleased,
         driverAmountRemaining: 100,
       })),
+      count: jest.fn().mockResolvedValue(completedTrips),
     },
     transportRequest: { update: jest.fn().mockResolvedValue({}) },
     inspection: { findUnique: jest.fn().mockResolvedValue({ id: "inspection-1" }) },
@@ -132,6 +140,7 @@ function transactionHarness(initialStatus: TripStatus, conflict = false, cancell
     status: initialStatus,
     driverId: "driver-profile",
     customerId: "customer-1",
+    tripLicensePhotoUrl,
   });
   return { tx, getCurrentStatus: () => currentStatus };
 }
@@ -196,5 +205,35 @@ describe("concurrent trip transitions", () => {
       harness.tx,
       expect.objectContaining({ id: "trip-1", status: TripStatus.TRIP_ACTIVE }),
     );
+  });
+
+  it("blocks delivery confirmation without a trip license photo among the first three completions", async () => {
+    const harness = transactionHarness(TripStatus.DELIVERY_PENDING, false, false, 2);
+
+    await expect(
+      transitionTripStatus("trip-1", "confirmDelivery", {
+        userId: "customer-1",
+        role: UserRole.CUSTOMER,
+      }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    expect(harness.tx.trip.count).toHaveBeenCalledWith({
+      where: { driverId: "driver-profile", status: TripStatus.COMPLETED },
+    });
+    expect(harness.tx.trip.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("allows delivery confirmation after the first three completed trips without another photo", async () => {
+    const harness = transactionHarness(TripStatus.DELIVERY_PENDING, false, false, 3);
+
+    await transitionTripStatus("trip-1", "confirmDelivery", {
+      userId: "customer-1",
+      role: UserRole.CUSTOMER,
+    });
+
+    expect(harness.tx.trip.updateMany).toHaveBeenCalledWith({
+      where: { id: "trip-1", status: TripStatus.DELIVERY_PENDING },
+      data: { status: TripStatus.DELIVERED },
+    });
   });
 });

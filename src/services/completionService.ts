@@ -30,6 +30,15 @@ function getTripForCompletionResponse(tx: PrismaTransactionClient, tripId: strin
   });
 }
 
+function hideTripLicensePhotoFromNonDriver<T extends { tripLicensePhotoUrl: string | null }>(
+  trip: T,
+  currentUser: CurrentUser,
+): T {
+  return currentUser.role === UserRole.DRIVER
+    ? trip
+    : { ...trip, tripLicensePhotoUrl: null };
+}
+
 function getConfirmationField(role: UserRole) {
   if (role === UserRole.DRIVER) {
     return {
@@ -72,7 +81,7 @@ export async function confirmTripCompletionTx(
     if (alreadyConfirmedByCurrentUser) {
       const completedTrip = await getTripForCompletionResponse(tx, tripId);
       if (!completedTrip) throw new AppError("Trip not found", 404);
-      return completedTrip;
+      return hideTripLicensePhotoFromNonDriver(completedTrip, currentUser);
     }
     throw new AppError("Trip completion has already been confirmed", 409);
   }
@@ -156,7 +165,7 @@ export async function confirmTripCompletionTx(
   }
 
   if (!confirmedTrip.driverCompletionConfirmedById || !confirmedTrip.customerCompletionConfirmedById) {
-    return confirmedTrip;
+    return hideTripLicensePhotoFromNonDriver(confirmedTrip, currentUser);
   }
   if (confirmedTrip.driverCompletionConfirmedById === confirmedTrip.customerCompletionConfirmedById) {
     throw new AppError("Driver and customer confirmations must come from different users", 409);
@@ -189,7 +198,7 @@ export async function confirmTripCompletionTx(
   }
 
   await releaseDriverFundsForTripStatus(tx, completedTrip);
-  return completedTrip;
+  return hideTripLicensePhotoFromNonDriver(completedTrip, currentUser);
 }
 
 export async function confirmTripCompletion(tripId: string, currentUser: CurrentUser) {
