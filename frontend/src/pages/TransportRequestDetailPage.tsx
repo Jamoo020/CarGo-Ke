@@ -942,7 +942,9 @@ export default function TransportRequestDetailPage() {
                           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 14 }}>
                             <div>
                               <div className="job-detail-label">Odometer</div>
-                              <div style={{ fontWeight: 700 }}>{pickupInspection.odometer ?? "Not provided"}</div>
+                              <div style={{ fontWeight: 700 }}>
+                                {pickupInspection.odometerPhotoUrl ? "Reading shown in dashboard photo" : pickupInspection.odometer ?? "Not provided"}
+                              </div>
                             </div>
                             <div>
                               <div className="job-detail-label">Fuel level</div>
@@ -977,6 +979,17 @@ export default function TransportRequestDetailPage() {
                                 />
                               </div>
                             </div>
+                            {pickupInspection.odometerPhotoUrl && (
+                              <div style={{ gridColumn: "1 / -1" }}>
+                                <div className="job-detail-label">Dashboard photo (odometer evidence)</div>
+                                <div style={{ marginTop: 8 }}>
+                                  <InspectionEvidenceGallery
+                                    photoUrls={[pickupInspection.odometerPhotoUrl]}
+                                    title="Pickup dashboard"
+                                  />
+                                </div>
+                              </div>
+                            )}
                           </div>
                         ) : (
                           <div style={{ padding: 16, borderRadius: 16, background: "#f8fafc", border: "1px solid #dfe6ee" }}>
@@ -1021,7 +1034,9 @@ export default function TransportRequestDetailPage() {
                           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 14 }}>
                             <div>
                               <div className="job-detail-label">Odometer</div>
-                              <div style={{ fontWeight: 700 }}>{deliveryInspection.odometer ?? "Not provided"}</div>
+                              <div style={{ fontWeight: 700 }}>
+                                {deliveryInspection.odometerPhotoUrl ? "Reading shown in dashboard photo" : deliveryInspection.odometer ?? "Not provided"}
+                              </div>
                             </div>
                             <div>
                               <div className="job-detail-label">Fuel level</div>
@@ -1056,6 +1071,17 @@ export default function TransportRequestDetailPage() {
                                 />
                               </div>
                             </div>
+                            {deliveryInspection.odometerPhotoUrl && (
+                              <div style={{ gridColumn: "1 / -1" }}>
+                                <div className="job-detail-label">Dashboard photo (odometer evidence)</div>
+                                <div style={{ marginTop: 8 }}>
+                                  <InspectionEvidenceGallery
+                                    photoUrls={[deliveryInspection.odometerPhotoUrl]}
+                                    title="Delivery dashboard"
+                                  />
+                                </div>
+                              </div>
+                            )}
                           </div>
                         ) : (
                           <div style={{ padding: 16, borderRadius: 16, background: "#f8fafc", border: "1px solid #dfe6ee" }}>

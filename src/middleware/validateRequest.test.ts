@@ -3,6 +3,7 @@ import { AppError } from "../errors/AppError";
 import {
   validateLogin,
   validateRegistration,
+  validateInspection,
   validateTransportRequestCreation,
 } from "./validateRequest";
 
@@ -128,5 +129,42 @@ describe("registration and login validation", () => {
 
     expect(next).toHaveBeenCalledWith();
     expect(req.body.email).toBe("person@example.com");
+  });
+});
+
+describe("validateInspection", () => {
+  function validate(body: Record<string, unknown>) {
+    const next = jest.fn();
+    validateInspection({ body } as Request, {} as Response, next as NextFunction);
+    return next;
+  }
+
+  const validInspection = {
+    type: "PICKUP",
+    photoUrls: ["/api/trips/trip-1/inspections/photos/photo.jpg"],
+    odometerPhotoUrl: "/api/trips/trip-1/inspections/photos/dashboard.jpg",
+    vehicleCondition: "Good",
+    handoverConfirmed: true,
+  };
+
+  it("accepts a dashboard photo without a numeric odometer reading", () => {
+    expect(validate(validInspection)).toHaveBeenCalledWith();
+  });
+
+  it("requires a dashboard photo URL", () => {
+    const { odometerPhotoUrl: _omitted, ...body } = validInspection;
+    const next = validate(body);
+    expect(next.mock.calls[0]?.[0]).toMatchObject({
+      statusCode: 400,
+      message: "odometerPhotoUrl is required",
+    } satisfies Partial<AppError>);
+  });
+
+  it("still rejects a negative legacy odometer value when provided", () => {
+    const next = validate({ ...validInspection, odometer: -1 });
+    expect(next.mock.calls[0]?.[0]).toMatchObject({
+      statusCode: 400,
+      message: "odometer must be a non-negative number when provided",
+    } satisfies Partial<AppError>);
   });
 });

@@ -58,7 +58,7 @@ describe("createTripInspection", () => {
       {
         type: InspectionType.PICKUP,
         photoUrls: [`/api/trips/${tripId}/inspections/photos/photo.jpg`],
-        odometer: 100,
+        odometerPhotoUrl: `/api/trips/${tripId}/inspections/photos/dashboard.jpg`,
         vehicleCondition: "Good",
         handoverConfirmed: true,
       },
@@ -72,5 +72,11 @@ describe("createTripInspection", () => {
       undefined,
       transaction,
     );
+    expect(transaction.inspection.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        odometer: undefined,
+        odometerPhotoUrl: `/api/trips/${tripId}/inspections/photos/dashboard.jpg`,
+      }),
+    }));
   });
 });

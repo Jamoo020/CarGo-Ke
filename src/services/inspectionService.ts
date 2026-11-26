@@ -6,7 +6,8 @@ import { CurrentUser, getDriverForCurrentUser, verifyTripParticipation } from ".
 interface CreateInspectionPayload {
   type: InspectionType;
   photoUrls: string[];
-  odometer: number;
+  odometer?: number;
+  odometerPhotoUrl: string;
   fuelLevel?: number;
   vehicleCondition: string;
   damageNotes?: string;
@@ -74,6 +75,7 @@ export async function createTripInspection(tripId: string, payload: CreateInspec
   const cleanedPhotoUrls = payload.photoUrls
     .filter((url) => typeof url === "string" && url.trim().length > 0)
     .map((url) => validateInspectionPhotoUrl(tripId, url));
+  const odometerPhotoUrl = validateInspectionPhotoUrl(tripId, payload.odometerPhotoUrl);
 
   if (cleanedPhotoUrls.length === 0) {
     throw new AppError("At least one valid photo URL is required for an inspection", 400);
@@ -87,6 +89,7 @@ export async function createTripInspection(tripId: string, payload: CreateInspec
         type: payload.type,
         photoUrls: cleanedPhotoUrls,
         odometer: payload.odometer,
+        odometerPhotoUrl,
         fuelLevel: payload.fuelLevel,
         vehicleCondition: payload.vehicleCondition,
         damageNotes: payload.damageNotes,

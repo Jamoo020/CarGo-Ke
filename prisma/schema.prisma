@@ -328,7 +328,8 @@ model Inspection {
   driver            Driver         @relation(fields: [driverId], references: [id])
   driverId          String
   photoUrls         Json
-  odometer          Float
+  odometer          Float?
+  odometerPhotoUrl  String?
   fuelLevel         Float?
   vehicleCondition  String
   damageNotes       String?

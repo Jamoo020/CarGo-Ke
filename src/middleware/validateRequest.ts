@@ -222,6 +222,7 @@ export function validateInspection(req: Request, res: Response, next: NextFuncti
     type,
     photoUrls,
     odometer,
+    odometerPhotoUrl,
     fuelLevel,
     vehicleCondition,
     damageNotes,
@@ -237,8 +238,12 @@ export function validateInspection(req: Request, res: Response, next: NextFuncti
     return next(new AppError("photoUrls is required and must be a non-empty array of strings", 400));
   }
 
-  if (typeof odometer !== "number" || Number.isNaN(odometer) || odometer < 0) {
-    return next(new AppError("odometer is required and must be a non-negative number", 400));
+  if (odometer !== undefined && (typeof odometer !== "number" || Number.isNaN(odometer) || odometer < 0)) {
+    return next(new AppError("odometer must be a non-negative number when provided", 400));
+  }
+
+  if (typeof odometerPhotoUrl !== "string" || !odometerPhotoUrl.trim()) {
+    return next(new AppError("odometerPhotoUrl is required", 400));
   }
 
   if (fuelLevel !== undefined && (typeof fuelLevel !== "number" || Number.isNaN(fuelLevel) || fuelLevel < 0)) {

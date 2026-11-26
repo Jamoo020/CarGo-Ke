@@ -7,6 +7,7 @@ interface TripInspectionCardProps {
     id?: string;
     type?: string;
     odometer?: number | string | null;
+    odometerPhotoUrl?: string | null;
     fuelLevel?: number | string | null;
     vehicleCondition?: string | null;
     damageNotes?: string | null;
@@ -65,7 +66,9 @@ export default function TripInspectionCard({
           </div>
           <div>
             <div className="job-detail-label">Odometer</div>
-            <div style={{ fontWeight: 700 }}>{inspection.odometer ?? "Not provided"}</div>
+            <div style={{ fontWeight: 700 }}>
+              {inspection.odometerPhotoUrl ? "Reading shown in dashboard photo" : inspection.odometer ?? "Not provided"}
+            </div>
           </div>
           <div>
             <div className="job-detail-label">Fuel level</div>
@@ -100,6 +103,12 @@ export default function TripInspectionCard({
           <div className="job-detail-label">Evidence</div>
           <InspectionEvidenceGallery photoUrls={inspection.photoUrls ?? []} title={title} />
         </div>
+        {inspection.odometerPhotoUrl && (
+          <div style={{ marginTop: 16 }}>
+            <div className="job-detail-label">Dashboard photo (odometer evidence)</div>
+            <InspectionEvidenceGallery photoUrls={[inspection.odometerPhotoUrl]} title={`${title} dashboard`} />
+          </div>
+        )}
       </div>
     </div>
   );

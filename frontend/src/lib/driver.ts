@@ -110,7 +110,8 @@ export function createInspection(
   payload: {
     type: "PICKUP" | "DELIVERY";
     photoUrls: string[];
-    odometer: number;
+    odometerPhotoUrl: string;
+    odometer?: number;
     fuelLevel?: number;
     vehicleCondition: string;
     damageNotes?: string;

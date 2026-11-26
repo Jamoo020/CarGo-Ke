@@ -101,8 +101,8 @@ export default function DriverTripDetailPage() {
   const [licensePhotoUploading, setLicensePhotoUploading] = useState(false);
   const [licensePhotoError, setLicensePhotoError] = useState<string | null>(null);
   const [inspectionPhotoUploads, setInspectionPhotoUploads] = useState<Array<{ file: File; preview: string; uploading: boolean; url?: string; error?: string }>>([]);
+  const [odometerPhoto, setOdometerPhoto] = useState<{ file: File; preview: string; uploading: boolean; url?: string; error?: string } | null>(null);
   const [inspectionForm, setInspectionForm] = useState({
-    odometer: "",
     fuelLevel: "",
     vehicleCondition: "",
     damageNotes: "",
@@ -239,6 +239,33 @@ export default function DriverTripDetailPage() {
     }));
   }
 
+  async function handleOdometerPhotoInput(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file || !tripId) return;
+
+    if (odometerPhoto?.preview) {
+      URL.revokeObjectURL(odometerPhoto.preview);
+    }
+
+    const preview = URL.createObjectURL(file);
+    setOdometerPhoto({ file, preview, uploading: true });
+
+    try {
+      const response = await uploadTripInspectionPhoto(tripId, file);
+      const url = response.data?.[0]?.url;
+      if (!url) throw new Error("Invalid upload response");
+      setOdometerPhoto({ file, preview, uploading: false, url });
+    } catch (uploadError) {
+      const message = uploadError instanceof Error
+        ? uploadError.message
+        : typeof uploadError === "object" && uploadError !== null && "error" in uploadError && typeof uploadError.error === "string"
+          ? uploadError.error
+          : "Unable to upload the dashboard photo.";
+      setOdometerPhoto({ file, preview, uploading: false, error: message });
+    }
+  }
+
   async function uploadInspectionPhoto(tripId: string, photoIndex: number) {
     const photo = inspectionPhotoUploads[photoIndex];
     if (!photo || photo.uploading) return;
@@ -314,10 +341,9 @@ export default function DriverTripDetailPage() {
     const activeType = trip.status === "PICKUP_PENDING" ? "PICKUP" : trip.status === "DELIVERY_PENDING" ? "DELIVERY" : null;
     if (!activeType) return;
 
-    // Validate odometer
-    const odometer = Number(inspectionForm.odometer);
-    if (!Number.isFinite(odometer) || odometer < 0) {
-      setInspectionError("Odometer is required and must be a non-negative number.");
+    const odometerPhotoUrl = odometerPhoto?.url;
+    if (!odometerPhotoUrl) {
+      setInspectionError("Upload a dashboard photo showing the odometer before submitting.");
       return;
     }
 
@@ -367,7 +393,7 @@ export default function DriverTripDetailPage() {
       await createInspection(tripId, {
         type: activeType,
         photoUrls,
-        odometer,
+        odometerPhotoUrl,
         fuelLevel,
         vehicleCondition: inspectionForm.vehicleCondition.trim(),
         damageNotes: inspectionForm.damageNotes.trim() || undefined,
@@ -382,10 +408,13 @@ export default function DriverTripDetailPage() {
       inspectionPhotoUploads.forEach((photo) => {
         URL.revokeObjectURL(photo.preview);
       });
+      if (odometerPhoto?.preview) {
+        URL.revokeObjectURL(odometerPhoto.preview);
+      }
 
       setInspectionPhotoUploads([]);
+      setOdometerPhoto(null);
       setInspectionForm({
-        odometer: "",
         fuelLevel: "",
         vehicleCondition: "",
         damageNotes: "",
@@ -501,9 +530,10 @@ export default function DriverTripDetailPage() {
 
   const inspectionValid =
     isInspectionRequired &&
+    Boolean(odometerPhoto?.url) &&
+    !odometerPhoto?.uploading &&
+    !odometerPhoto?.error &&
     inspectionPhotoUploads.some((photo) => photo.url && !photo.error) &&
-    inspectionForm.odometer.trim().length > 0 &&
-    Number(inspectionForm.odometer) >= 0 &&
     inspectionForm.vehicleCondition.trim().length > 0 &&
     (inspectionForm.fuelLevel.trim() === "" || Number(inspectionForm.fuelLevel) >= 0) &&
     !inspectionPhotoUploads.some((photo) => photo.uploading || photo.error);
@@ -781,16 +811,40 @@ export default function DriverTripDetailPage() {
               <input value={inspectionType ?? ""} readOnly style={{ width: "100%", padding: "10px 12px", borderRadius: 10, border: "1px solid #d7dfe7", background: "#f4f7fa" }} />
             </div>
 
-            <div>
-              <label className="job-detail-label" style={{ display: "block", marginBottom: 8 }}>Odometer (required)</label>
-              <input
-                type="number"
-                min="0"
-                step="0.1"
-                value={inspectionForm.odometer}
-                onChange={(event) => setInspectionForm((current) => ({ ...current, odometer: event.target.value }))}
-                style={{ width: "100%", padding: "10px 12px", borderRadius: 10, border: "1px solid #d7dfe7" }}
-              />
+            <div style={{ gridColumn: "1 / -1" }}>
+              <label className="job-detail-label" htmlFor="odometer-dashboard-photo" style={{ display: "block", marginBottom: 8 }}>
+                Dashboard photo (required)
+              </label>
+              <p style={{ margin: "0 0 10px", color: "#526071" }}>
+                Upload a clear photo showing the odometer, fuel gauge, and warning lights. This photo is used to verify the odometer reading.
+              </p>
+              <label className="secondary-button" style={{ display: "inline-flex", padding: "10px 12px", cursor: odometerPhoto?.uploading ? "wait" : "pointer" }}>
+                {odometerPhoto?.uploading
+                  ? "Uploading dashboard photo…"
+                  : odometerPhoto?.url
+                    ? "Change dashboard photo"
+                    : "Upload dashboard photo"}
+                <input
+                  id="odometer-dashboard-photo"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  capture="environment"
+                  aria-label="Upload dashboard photo"
+                  disabled={odometerPhoto?.uploading}
+                  onChange={handleOdometerPhotoInput}
+                  style={{ display: "none" }}
+                />
+              </label>
+              {odometerPhoto?.preview && (
+                <div style={{ marginTop: 12, maxWidth: 240 }}>
+                  <img
+                    src={odometerPhoto.preview}
+                    alt="Dashboard photo preview"
+                    style={{ width: "100%", borderRadius: 10, border: "1px solid #d7dfe7" }}
+                  />
+                </div>
+              )}
+              {odometerPhoto?.error && <div className="error-box" role="alert" style={{ marginTop: 8 }}>{odometerPhoto.error}</div>}
             </div>
 
             <div>
@@ -1022,17 +1076,19 @@ export default function DriverTripDetailPage() {
           <div style={{ marginTop: 18, display: "flex", justifyContent: "flex-end" }}>
             {!inspectionValid && (
               <p role="status" style={{ margin: "0 auto 0 0", alignSelf: "center", color: "#526071" }}>
-                {inspectionPhotoUploads.some((photo) => photo.uploading)
-                  ? "Uploading inspection photos…"
-                  : inspectionPhotoUploads.some((photo) => photo.error)
-                    ? "A photo upload failed. Use its Upload button to retry."
-                    : inspectionPhotoUploads.length === 0
-                      ? "Choose at least one photo; selected photos upload automatically."
-                      : inspectionForm.odometer.trim().length === 0
-                        ? "Enter the odometer reading to enable submission."
-                        : inspectionForm.vehicleCondition.trim().length === 0
-                          ? "Enter the vehicle condition to enable submission."
-                          : "Enter a valid fuel level or leave it blank."}
+                {odometerPhoto?.uploading
+                  ? "Uploading dashboard photo…"
+                  : !odometerPhoto?.url
+                    ? "Upload a dashboard photo showing the odometer to continue."
+                    : inspectionPhotoUploads.some((photo) => photo.uploading)
+                      ? "Uploading inspection photos…"
+                      : inspectionPhotoUploads.some((photo) => photo.error)
+                        ? "A photo upload failed. Use its Upload button to retry."
+                        : inspectionPhotoUploads.length === 0
+                          ? "Choose at least one photo; selected photos upload automatically."
+                          : inspectionForm.vehicleCondition.trim().length === 0
+                            ? "Enter the vehicle condition to enable submission."
+                            : "Enter a valid fuel level or leave it blank."}
               </p>
             )}
             <button

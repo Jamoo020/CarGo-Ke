@@ -286,13 +286,14 @@ describe("driver frontend workflows", () => {
 
     expect(await screen.findByRole("button", { name: /submit pickup inspection/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /complete pickup inspection/i })).not.toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent(/choose at least one photo/i);
+    expect(screen.getByRole("status")).toHaveTextContent(/upload a dashboard photo/i);
     expect(mockTransitionTrip).not.toHaveBeenCalled();
   });
 
   it("uploads selected inspection photos automatically and enables submission when complete", async () => {
     const user = userEvent.setup();
     const file = new File(["photo"], "pickup.jpg", { type: "image/jpeg" });
+    const dashboardFile = new File(["dashboard"], "dashboard.jpg", { type: "image/jpeg" });
     localStorage.setItem("cargo_kenya_token", "token");
     mockGetTrip.mockResolvedValue({
       data: {
@@ -326,7 +327,10 @@ describe("driver frontend workflows", () => {
       expect(screen.getByText("1 of 1 uploaded")).toBeInTheDocument();
     });
 
-    await user.type(screen.getAllByRole("spinbutton")[0], "12000");
+    await user.upload(screen.getByLabelText(/upload dashboard photo/i), dashboardFile);
+    await waitFor(() => {
+      expect(mockUploadTripInspectionPhoto).toHaveBeenCalledWith("trip-pickup", dashboardFile);
+    });
     await user.type(screen.getByPlaceholderText(/Good \/ minor scratches/i), "Good");
     expect(screen.getByRole("button", { name: /submit pickup inspection/i })).toBeEnabled();
     clickInput.mockRestore();
