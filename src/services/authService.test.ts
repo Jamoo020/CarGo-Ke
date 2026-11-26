@@ -1,6 +1,7 @@
 import express from "express";
 import request from "supertest";
 import bcrypt from "bcrypt";
+import { createHash } from "node:crypto";
 import { AccountStatus, DriverVerificationStatus, UserRole } from "@prisma/client";
 import { prisma } from "../db";
 import authRoutes from "../routes/authRoutes";
@@ -13,7 +14,9 @@ jest.mock("../db", () => ({
   prisma: {
     user: {
       findUnique: jest.fn(),
+      findFirst: jest.fn(),
       create: jest.fn(),
+      update: jest.fn(),
       updateMany: jest.fn(),
     },
     driver: {
@@ -43,6 +46,9 @@ describe("public registration roles", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (mockedPrisma.user.findUnique as jest.Mock).mockResolvedValue(null);
+    (mockedPrisma.user.findFirst as jest.Mock).mockResolvedValue(null);
+    (mockedPrisma.user.update as jest.Mock).mockResolvedValue({});
+    (mockedPrisma.user.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
     (mockedPrisma.user.create as jest.Mock).mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
       id: "user-1",
       email: data.email,
@@ -359,5 +365,130 @@ describe("public registration roles", () => {
         }),
       }),
     );
+  });
+
+  it("uses the same forgot-password response for existing and unknown emails", async () => {
+    const originalNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "development";
+    const consoleInfo = jest.spyOn(console, "info").mockImplementation(() => undefined);
+
+    try {
+      const unknownResponse = await request(app)
+        .post("/api/auth/forgot-password")
+        .send({ email: "unknown@example.test" });
+
+      expect(mockedPrisma.user.update).not.toHaveBeenCalled();
+      (mockedPrisma.user.findFirst as jest.Mock).mockResolvedValue({ id: "user-1" });
+
+      const knownResponse = await request(app)
+        .post("/api/auth/forgot-password")
+        .send({ email: "customer@example.test" });
+
+      expect(knownResponse.status).toBe(200);
+      expect(knownResponse.body).toEqual(unknownResponse.body);
+      expect(knownResponse.body.data.message).toMatch(/if an account exists/i);
+
+      const updateCall = (mockedPrisma.user.update as jest.Mock).mock.calls[0][0];
+      const rawToken = consoleInfo.mock.calls[0][1] as string;
+      const expiry = updateCall.data.resetTokenExpiry as Date;
+      const expiryWindowMs = expiry.getTime() - Date.now();
+      expect(rawToken).toMatch(/^[a-f0-9]{64}$/);
+      expect(expiryWindowMs).toBeGreaterThan(59 * 60 * 1000);
+      expect(expiryWindowMs).toBeLessThanOrEqual(60 * 60 * 1000);
+      expect(updateCall).toEqual({
+        where: { id: "user-1" },
+        data: {
+          resetToken: createHash("sha256").update(rawToken).digest("hex"),
+          resetTokenExpiry: expect.any(Date),
+        },
+      });
+      expect(mockedPrisma.user.findFirst).toHaveBeenLastCalledWith({
+        where: {
+          email: "customer@example.test",
+          accountStatus: AccountStatus.ACTIVE,
+          deletedAt: null,
+        },
+        select: { id: true },
+      });
+    } finally {
+      consoleInfo.mockRestore();
+      if (originalNodeEnv === undefined) {
+        delete process.env.NODE_ENV;
+      } else {
+        process.env.NODE_ENV = originalNodeEnv;
+      }
+    }
+  });
+
+  it("consumes a valid reset token and updates the password", async () => {
+    const rawToken = "ab".repeat(32);
+    const tokenHash = createHash("sha256").update(rawToken).digest("hex");
+    (mockedPrisma.user.findFirst as jest.Mock).mockResolvedValue({ id: "user-1" });
+    (mockedPrisma.user.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+
+    const response = await request(app)
+      .post("/api/auth/reset-password")
+      .send({ token: rawToken, newPassword: "NewPassword123!" });
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.message).toBe("Password reset successfully.");
+    expect(mockedPrisma.user.findFirst).toHaveBeenCalledWith({
+      where: {
+        resetToken: tokenHash,
+        resetTokenExpiry: { gt: expect.any(Date) },
+        accountStatus: AccountStatus.ACTIVE,
+        deletedAt: null,
+      },
+      select: { id: true },
+    });
+    expect(mockedPrisma.user.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: "user-1",
+        resetToken: tokenHash,
+        resetTokenExpiry: { gt: expect.any(Date) },
+        accountStatus: AccountStatus.ACTIVE,
+        deletedAt: null,
+      },
+      data: {
+        passwordHash: "hashed-password",
+        resetToken: null,
+        resetTokenExpiry: null,
+      },
+    });
+  });
+
+  it("rejects expired or already-consumed reset tokens", async () => {
+    const response = await request(app)
+      .post("/api/auth/reset-password")
+      .send({ token: "cd".repeat(32), newPassword: "NewPassword123!" });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error).toBe("Invalid or expired reset token");
+    expect(mockedPrisma.user.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("rejects reset-token races when another request consumes the token first", async () => {
+    (mockedPrisma.user.findFirst as jest.Mock).mockResolvedValue({ id: "user-1" });
+    (mockedPrisma.user.updateMany as jest.Mock).mockResolvedValue({ count: 0 });
+
+    const response = await request(app)
+      .post("/api/auth/reset-password")
+      .send({ token: "ef".repeat(32), newPassword: "NewPassword123!" });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error).toBe("Invalid or expired reset token");
+  });
+
+  it("rejects weak or oversized replacement passwords before looking up a token", async () => {
+    const weakPasswordResponse = await request(app)
+      .post("/api/auth/reset-password")
+      .send({ token: "01".repeat(32), newPassword: "short" });
+    const oversizedPasswordResponse = await request(app)
+      .post("/api/auth/reset-password")
+      .send({ token: "02".repeat(32), newPassword: "x".repeat(73) });
+
+    expect(weakPasswordResponse.status).toBe(400);
+    expect(oversizedPasswordResponse.status).toBe(400);
+    expect(mockedPrisma.user.findFirst).not.toHaveBeenCalled();
   });
 });

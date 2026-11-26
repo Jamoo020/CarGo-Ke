@@ -5,6 +5,8 @@ import {
   comparePassword,
   deleteUserAccount,
   isPublicRegistrationRole,
+  requestPasswordReset,
+  resetUserPassword,
 } from "../services/authService";
 import { findUserByEmail, findUserById, sanitizeUser } from "../services/userService";
 import { AppError } from "../errors/AppError";
@@ -92,6 +94,28 @@ export async function login(req: Request, res: Response, next: NextFunction) {
       requestContext,
     });
     res.status(200).json({ data: { token, user: sanitizeUser(user) } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function forgotPassword(req: Request, res: Response, next: NextFunction) {
+  try {
+    await requestPasswordReset(req.body?.email);
+    res.status(200).json({
+      data: {
+        message: "If an account exists for this email, password reset instructions will be sent.",
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function resetPassword(req: Request, res: Response, next: NextFunction) {
+  try {
+    await resetUserPassword(req.body?.token, req.body?.newPassword);
+    res.status(200).json({ data: { message: "Password reset successfully." } });
   } catch (error) {
     next(error);
   }

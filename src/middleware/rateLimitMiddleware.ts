@@ -22,6 +22,18 @@ export const registrationRateLimiter = createRateLimiter(
   "Too many registration attempts. Please try again later.",
 );
 
+export const forgotPasswordRateLimiter = createRateLimiter(
+  60 * 60 * 1000,
+  5,
+  "Too many password reset requests. Please try again later.",
+);
+
+export const resetPasswordRateLimiter = createRateLimiter(
+  60 * 60 * 1000,
+  5,
+  "Too many password reset attempts. Please try again later.",
+);
+
 export const paymentInitiationRateLimiter = createRateLimiter(
   15 * 60 * 1000,
   10,

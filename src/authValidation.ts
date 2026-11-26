@@ -16,11 +16,24 @@ function validateEmail(value: unknown): string {
   return email;
 }
 
+export function validateEmailInput(value: unknown): string {
+  return validateEmail(value);
+}
+
 function validatePasswordType(value: unknown): string {
   if (typeof value !== "string") {
     throw new AppError("Invalid input types", 400);
   }
   return value;
+}
+
+export function validateNewPasswordInput(value: unknown): string {
+  const password = validatePasswordType(value);
+  if (Array.from(password).length < 8) {
+    throw new AppError("Password must be at least 8 characters", 400);
+  }
+  validatePasswordByteLimit(password);
+  return password;
 }
 
 function validatePasswordByteLimit(password: string): void {
@@ -35,12 +48,7 @@ export function validateRegistrationInput(
   fullName: unknown,
 ) {
   const validatedEmail = validateEmail(email);
-  const validatedPassword = validatePasswordType(password);
-
-  if (Array.from(validatedPassword).length < 8) {
-    throw new AppError("Password must be at least 8 characters", 400);
-  }
-  validatePasswordByteLimit(validatedPassword);
+  const validatedPassword = validateNewPasswordInput(password);
 
   let validatedFullName: string | undefined;
   if (fullName !== undefined) {

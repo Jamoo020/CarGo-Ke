@@ -1,11 +1,15 @@
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { prisma } from "../db";
 import { AccountStatus, DriverVerificationStatus, UserRole } from "@prisma/client";
 import { config } from "../config";
 import { AppError } from "../errors/AppError";
-import { validateRegistrationInput } from "../authValidation";
+import {
+  validateEmailInput,
+  validateNewPasswordInput,
+  validateRegistrationInput,
+} from "../authValidation";
 import {
   AuthAuditRequestContext,
   createAuthAuditEvent,
@@ -116,6 +120,75 @@ export async function deleteUserAccount(userId: string) {
 
   if (result.count !== 1) {
     throw new AppError("User not found or already deleted", 404);
+  }
+}
+
+export async function requestPasswordReset(email: unknown) {
+  const normalizedEmail = validateEmailInput(email);
+  const user = await prisma.user.findFirst({
+    where: {
+      email: normalizedEmail,
+      accountStatus: AccountStatus.ACTIVE,
+      deletedAt: null,
+    },
+    select: { id: true },
+  });
+
+  if (!user) return;
+
+  const rawToken = randomBytes(32).toString("hex");
+  const resetToken = createHash("sha256").update(rawToken).digest("hex");
+  const resetTokenExpiry = new Date(Date.now() + 60 * 60 * 1000);
+
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { resetToken, resetTokenExpiry },
+  });
+
+  if (process.env.NODE_ENV === "development") {
+    console.info("[Password reset] Development reset token:", rawToken);
+  }
+}
+
+export async function resetUserPassword(token: unknown, newPassword: unknown) {
+  if (typeof token !== "string" || !/^[a-f0-9]{64}$/i.test(token)) {
+    throw new AppError("Invalid or expired reset token", 400);
+  }
+  const password = validateNewPasswordInput(newPassword);
+  const resetToken = createHash("sha256").update(token).digest("hex");
+  const now = new Date();
+  const user = await prisma.user.findFirst({
+    where: {
+      resetToken,
+      resetTokenExpiry: { gt: now },
+      accountStatus: AccountStatus.ACTIVE,
+      deletedAt: null,
+    },
+    select: { id: true },
+  });
+
+  if (!user) {
+    throw new AppError("Invalid or expired reset token", 400);
+  }
+
+  const passwordHash = await hashPassword(password);
+  const consumed = await prisma.user.updateMany({
+    where: {
+      id: user.id,
+      resetToken,
+      resetTokenExpiry: { gt: now },
+      accountStatus: AccountStatus.ACTIVE,
+      deletedAt: null,
+    },
+    data: {
+      passwordHash,
+      resetToken: null,
+      resetTokenExpiry: null,
+    },
+  });
+
+  if (consumed.count !== 1) {
+    throw new AppError("Invalid or expired reset token", 400);
   }
 }
 
