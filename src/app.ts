@@ -1,4 +1,5 @@
 import express from "express";
+import path from "path";
 import { config } from "./config";
 import authRoutes from "./routes/authRoutes";
 import usersRoutes from "./routes/usersRoutes";
@@ -81,6 +82,29 @@ app.use("/api/admin", adminRoutes);
 app.get("/health", (req, res) => {
   res.status(200).json({ status: "ok", environment: config.environment });
 });
+
+if (config.environment === "production") {
+  const frontendDistPath = path.resolve(__dirname, "..", "frontend", "dist");
+  const serveFrontendAsset = express.static(frontendDistPath);
+
+  app.use((req, res, next) => {
+    if (req.path === "/api" || req.path.startsWith("/api/")) {
+      return next();
+    }
+    return serveFrontendAsset(req, res, next);
+  });
+
+  app.get("*", (req, res, next) => {
+    if (req.path === "/api" || req.path.startsWith("/api/")) {
+      return next();
+    }
+    res.sendFile(path.join(frontendDistPath, "index.html"), (error) => {
+      if (error) {
+        next(error);
+      }
+    });
+  });
+}
 
 app.use((req, res) => {
   res.status(404).json({ error: "Not found", status: "error" });

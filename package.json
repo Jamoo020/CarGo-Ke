@@ -8,7 +8,9 @@
     "node": ">=20.0.0"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build:backend": "tsc -p tsconfig.json",
+    "build:frontend": "npm --prefix frontend ci && npm --prefix frontend run build",
+    "build": "npm run build:backend && npm run build:frontend",
     "test": "jest --runInBand",
     "prisma:generate": "prisma generate",
     "prisma:format": "prisma format",
