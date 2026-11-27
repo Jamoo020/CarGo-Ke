@@ -45,3 +45,9 @@ export const paymentWebhookRateLimiter = createRateLimiter(
   120,
   "Too many payment webhook requests. Please retry later.",
 );
+
+export const withdrawalRateLimiter = createRateLimiter(
+  60 * 60 * 1000,
+  5,
+  "Too many withdrawal requests. Please try again later.",
+);

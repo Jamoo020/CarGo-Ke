@@ -38,6 +38,22 @@ export interface DriverWalletSummary {
   transactions?: Array<{ id: string; type: string; amount: number; note?: string | null; createdAt?: string }>;
 }
 
+export interface DriverWalletAccount {
+  availableBalance: number;
+  pendingBalance: number;
+  totalEarned: number;
+  withdrawals: Array<{
+    id: string;
+    amount: number;
+    note?: string | null;
+    mpesaPayoutStatus?: string | null;
+    mpesaAmount?: number | null;
+    mpesaReceiptNumber?: string | null;
+    mpesaFailureReason?: string | null;
+    createdAt: string;
+  }>;
+}
+
 export interface DriverVerificationSummary {
   verificationStatus: "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED";
   verified: boolean;
@@ -85,6 +101,24 @@ export function getTrip(tripId: string) {
 
 export function getTripWallet(tripId: string) {
   return apiGet<{ data: DriverWalletSummary }>(`/api/trips/${tripId}/wallet`);
+}
+
+export function getMyDriverWallet() {
+  return apiGet<{ data: DriverWalletAccount }>("/api/drivers/me/wallet");
+}
+
+export function withdrawDriverFunds(payload: {
+  amount: number;
+  phoneNumber: string;
+  idempotencyKey: string;
+}) {
+  return apiPost<{ data: {
+    id: string;
+    amount: number;
+    mpesaPayoutStatus: string | null;
+    mpesaFailureReason?: string | null;
+    note?: string | null;
+  } }>("/api/drivers/withdraw", payload);
 }
 
 export function releaseDriverFunds(tripId: string) {

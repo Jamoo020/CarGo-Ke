@@ -10,6 +10,11 @@ import type { PrismaTransactionClient } from "../db";
 import { AppError } from "../errors/AppError";
 import { config } from "../config";
 import { initiateB2CPayout, roundMpesaAmount } from "./darajaClient";
+import {
+  processDriverWithdrawalResultTx,
+  processDriverWithdrawalTimeoutTx,
+} from "./driverWalletService";
+import type { DriverWithdrawalCallbackOutcome } from "./driverWalletService";
 
 interface B2cCallbackData {
   conversationId: string;
@@ -102,7 +107,8 @@ type CallbackOutcome =
   | { kind: "timeout"; refundId: string }
   | { kind: "unknown"; conversationId: string }
   | { kind: "mismatch"; refundId: string; conversationId: string; reason: string }
-  | { kind: "duplicate" | "ignored" | "race"; refundId?: string };
+  | { kind: "duplicate" | "ignored" | "race"; refundId?: string }
+  | DriverWithdrawalCallbackOutcome;
 
 function isTerminalRefundStatus(status: RefundStatus): boolean {
   return status === RefundStatus.COMPLETED || status === RefundStatus.FAILED;
@@ -151,6 +157,10 @@ async function processB2cResultTx(
   callback: B2cCallbackData,
 ): Promise<CallbackOutcome> {
   const match = await findRefundForCallback(tx, callback);
+  if (match.kind === "unknown") {
+    const withdrawalOutcome = await processDriverWithdrawalResultTx(tx, callback);
+    if (withdrawalOutcome) return withdrawalOutcome;
+  }
   if (match.kind !== "ready") {
     return match;
   }
@@ -251,6 +261,21 @@ function logB2cOutcome(outcome: CallbackOutcome, callback: B2cCallbackData): voi
       resultCode: callback.resultCode,
       reason: callback.resultDescription,
     });
+  } else if (outcome.kind === "withdrawal-failed") {
+    console.warn("[M-Pesa withdrawal reconciliation-needed]", {
+      event: "payout-failed",
+      withdrawalId: outcome.withdrawalId,
+      conversationId: callback.conversationId,
+      resultCode: callback.resultCode,
+      reason: callback.resultDescription,
+    });
+  } else if (outcome.kind === "withdrawal-mismatch") {
+    console.warn("[M-Pesa withdrawal reconciliation-needed]", {
+      event: "callback-mismatch",
+      withdrawalId: outcome.withdrawalId,
+      conversationId: callback.conversationId,
+      reason: outcome.reason,
+    });
   }
 }
 
@@ -268,6 +293,10 @@ export async function handleB2cTimeout(body: unknown): Promise<CallbackOutcome> 
   const callback = parseB2cCallback(body, false);
   const outcome = await prisma.$transaction(async (tx) => {
     const match = await findRefundForCallback(tx, callback);
+    if (match.kind === "unknown") {
+      const withdrawalOutcome = await processDriverWithdrawalTimeoutTx(tx, callback);
+      if (withdrawalOutcome) return withdrawalOutcome;
+    }
     if (match.kind !== "ready") {
       return match;
     }
@@ -314,6 +343,20 @@ export async function handleB2cTimeout(body: unknown): Promise<CallbackOutcome> 
       event: "timeout-callback-mismatch",
       refundId: outcome.refundId,
       conversationId: outcome.conversationId,
+      reason: outcome.reason,
+    });
+  } else if (outcome.kind === "withdrawal-timeout") {
+    console.warn("[M-Pesa withdrawal reconciliation-needed]", {
+      event: "payout-timeout",
+      withdrawalId: outcome.withdrawalId,
+      conversationId: callback.conversationId,
+      reason: callback.resultDescription,
+    });
+  } else if (outcome.kind === "withdrawal-mismatch") {
+    console.warn("[M-Pesa withdrawal reconciliation-needed]", {
+      event: "timeout-callback-mismatch",
+      withdrawalId: outcome.withdrawalId,
+      conversationId: callback.conversationId,
       reason: outcome.reason,
     });
   }

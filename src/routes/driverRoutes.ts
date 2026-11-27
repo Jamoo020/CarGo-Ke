@@ -5,12 +5,15 @@ import type { Express } from "express";
 import multer from "multer";
 import { AppError } from "../errors/AppError";
 import { authenticate, authorize } from "../middleware/authMiddleware";
+import { withdrawalRateLimiter } from "../middleware/rateLimitMiddleware";
 import { validateMagicBytes } from "../services/inspectionPhotoService";
 import { storageService } from "../services/storageService";
 import {
   getMyDriverVerificationController,
+  getMyDriverWalletController,
   serveDriverVerificationPhotoController,
   submitDriverVerificationController,
+  withdrawDriverFundsController,
 } from "../controllers/driverController";
 
 const upload = multer({
@@ -72,6 +75,19 @@ router.get(
   authenticate,
   authorize([UserRole.DRIVER]),
   getMyDriverVerificationController,
+);
+router.get(
+  "/drivers/me/wallet",
+  authenticate,
+  authorize([UserRole.DRIVER]),
+  getMyDriverWalletController,
+);
+router.post(
+  "/drivers/withdraw",
+  withdrawalRateLimiter,
+  authenticate,
+  authorize([UserRole.DRIVER]),
+  withdrawDriverFundsController,
 );
 router.post(
   "/drivers/verify",

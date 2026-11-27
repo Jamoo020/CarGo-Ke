@@ -1,6 +1,7 @@
 import {
   getMpesaConfiguration,
   getMpesaLiveRefundsEnabled,
+  getMpesaLiveWithdrawalsEnabled,
   getRuntimeEnvironment,
   isValidProductionPaymentWebhookSecret,
   validateProductionEnvironment,
@@ -133,6 +134,15 @@ describe("production configuration validation", () => {
     expect(getMpesaLiveRefundsEnabled({ MPESA_LIVE_REFUNDS_ENABLED: "false" })).toBe(false);
     expect(() => getMpesaLiveRefundsEnabled({ MPESA_LIVE_REFUNDS_ENABLED: "yes" })).toThrow(
       "MPESA_LIVE_REFUNDS_ENABLED must be either true or false",
+    );
+  });
+
+  it("keeps live M-Pesa withdrawals disabled by default and validates explicit values", () => {
+    expect(getMpesaLiveWithdrawalsEnabled({})).toBe(false);
+    expect(getMpesaLiveWithdrawalsEnabled({ MPESA_LIVE_WITHDRAWALS_ENABLED: "true" })).toBe(true);
+    expect(getMpesaLiveWithdrawalsEnabled({ MPESA_LIVE_WITHDRAWALS_ENABLED: "false" })).toBe(false);
+    expect(() => getMpesaLiveWithdrawalsEnabled({ MPESA_LIVE_WITHDRAWALS_ENABLED: "yes" })).toThrow(
+      "MPESA_LIVE_WITHDRAWALS_ENABLED must be either true or false",
     );
   });
 });

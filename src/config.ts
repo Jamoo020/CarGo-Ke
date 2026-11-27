@@ -32,6 +32,21 @@ export function getMpesaLiveRefundsEnabled(env: NodeJS.ProcessEnv = process.env)
   throw new Error(`${name} must be either true or false`);
 }
 
+export function getMpesaLiveWithdrawalsEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  const name = "MPESA_LIVE_WITHDRAWALS_ENABLED";
+  const value = env[name];
+  if (value === undefined) {
+    return false;
+  }
+  if (value.toLowerCase() === "true") {
+    return true;
+  }
+  if (value.toLowerCase() === "false") {
+    return false;
+  }
+  throw new Error(`${name} must be either true or false`);
+}
+
 function getEnvVar(name: string): string {
   const value = process.env[name];
   if (!value || !value.trim()) {
@@ -104,6 +119,7 @@ export interface AppConfig {
   paymentMode: PaymentMode;
   paymentProviderCurrency: string;
   mpesaLiveRefundsEnabled: boolean;
+  mpesaLiveWithdrawalsEnabled: boolean;
   mpesa: MpesaConfig | null;
   googleMapsApiKey?: string;
 }
@@ -248,6 +264,7 @@ export const config: AppConfig = {
   paymentMode,
   paymentProviderCurrency: getOptionalEnvVar("PAYMENT_PROVIDER_CURRENCY", "KES").trim().toUpperCase(),
   mpesaLiveRefundsEnabled: getMpesaLiveRefundsEnabled(process.env),
+  mpesaLiveWithdrawalsEnabled: getMpesaLiveWithdrawalsEnabled(process.env),
   mpesa: getMpesaConfiguration(paymentMode, environment, process.env),
   googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY,
 };

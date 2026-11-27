@@ -1,54 +1,114 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { getTripWallet, listTrips, releaseDriverFunds } from "../lib/driver";
-import type { DriverWalletSummary } from "../lib/driver";
+import {
+  getMyDriverWallet,
+  getTripWallet,
+  listTrips,
+  releaseDriverFunds,
+  withdrawDriverFunds,
+} from "../lib/driver";
+import type { DriverWalletAccount, DriverWalletSummary } from "../lib/driver";
 import { formatReference, formatStatus } from "../lib/presentation";
 
 export default function DriverWalletPage() {
   const [wallets, setWallets] = useState<DriverWalletSummary[]>([]);
+  const [driverWallet, setDriverWallet] = useState<DriverWalletAccount | null>(null);
   const [trips, setTrips] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [releaseLoadingId, setReleaseLoadingId] = useState<string | null>(null);
   const [releaseMessage, setReleaseMessage] = useState<string | null>(null);
+  const [withdrawalOpen, setWithdrawalOpen] = useState(false);
+  const [withdrawalAmount, setWithdrawalAmount] = useState("");
+  const [withdrawalPhone, setWithdrawalPhone] = useState("");
+  const [withdrawalSubmitting, setWithdrawalSubmitting] = useState(false);
+  const [withdrawalMessage, setWithdrawalMessage] = useState<string | null>(null);
+  const [withdrawalIdempotencyKey, setWithdrawalIdempotencyKey] = useState<string | null>(null);
+
+  async function loadWalletData() {
+    try {
+      setLoading(true);
+      const [tripsResponse, accountResponse] = await Promise.all([listTrips(), getMyDriverWallet()]);
+      const tripList = tripsResponse.data ?? [];
+      setTrips(tripList);
+      setDriverWallet(accountResponse.data);
+
+      const walletResults = await Promise.allSettled(
+        tripList.map(async (trip) => {
+          const walletResponse = await getTripWallet(trip.id);
+          return walletResponse.data;
+        }),
+      );
+
+      const walletEntries = walletResults
+        .filter((result): result is PromiseFulfilledResult<DriverWalletSummary> => result.status === "fulfilled")
+        .map((result) => result.value);
+      const unexpectedFailure = walletResults.find(
+        (result) => result.status === "rejected" && result.reason?.status !== "404",
+      );
+
+      setWallets(walletEntries);
+      setError(
+        unexpectedFailure
+          ? "Some trip wallet details could not be loaded. Please retry."
+          : null,
+      );
+    } catch (caughtError: any) {
+      setError(caughtError?.error ?? "Failed to load wallet details.");
+    } finally {
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
-    async function load() {
-      try {
-        setLoading(true);
-        const tripsResponse = await listTrips();
-        const tripList = tripsResponse.data ?? [];
-        setTrips(tripList);
+    void loadWalletData();
+  }, []);
 
-        const walletResults = await Promise.allSettled(
-          tripList.map(async (trip) => {
-            const walletResponse = await getTripWallet(trip.id);
-            return walletResponse.data;
-          }),
-        );
-
-        const walletEntries = walletResults
-          .filter((result): result is PromiseFulfilledResult<DriverWalletSummary> => result.status === "fulfilled")
-          .map((result) => result.value);
-        const unexpectedFailure = walletResults.find(
-          (result) => result.status === "rejected" && result.reason?.status !== "404",
-        );
-
-        setWallets(walletEntries);
-        setError(
-          unexpectedFailure
-            ? "Some trip wallet details could not be loaded. Please retry."
-            : null,
-        );
-      } catch (caughtError: any) {
-        setError(caughtError?.error ?? "Failed to load wallet details.");
-      } finally {
-        setLoading(false);
-      }
+  async function handleWithdrawal(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const amount = Number(withdrawalAmount);
+    if (!Number.isSafeInteger(amount) || amount <= 0 || amount > Number(driverWallet?.availableBalance ?? 0)) {
+      setWithdrawalMessage("Enter a whole-shilling amount within your available balance.");
+      return;
     }
 
-    load();
-  }, []);
+    setWithdrawalSubmitting(true);
+    setWithdrawalMessage(null);
+    const idempotencyKey = withdrawalIdempotencyKey ?? crypto.randomUUID();
+    setWithdrawalIdempotencyKey(idempotencyKey);
+    try {
+      const response = await withdrawDriverFunds({
+        amount,
+        phoneNumber: withdrawalPhone,
+        idempotencyKey,
+      });
+      const payout = response.data;
+      const status = payout.mpesaPayoutStatus;
+      setWithdrawalMessage(
+        payout.note?.startsWith("Mock payout")
+          ? "Mock withdrawal simulated; no money was sent to M-Pesa."
+          : status === "COMPLETED"
+            ? "M-Pesa withdrawal completed."
+            : status === "FAILED"
+              ? "M-Pesa withdrawal failed. The reserved balance has been restored."
+              : status === "UNKNOWN"
+                ? "Payout status is being reconciled. The funds remain reserved; do not submit another withdrawal."
+                : "Payout request accepted. The funds remain reserved until M-Pesa confirms the result.",
+      );
+      setWithdrawalOpen(false);
+      setWithdrawalAmount("");
+      setWithdrawalPhone("");
+      setWithdrawalIdempotencyKey(null);
+      await loadWalletData();
+    } catch (caughtError: any) {
+      setWithdrawalMessage(caughtError?.error ?? "Unable to submit withdrawal. Retry safely without changing the amount or phone.");
+      if (Number(caughtError?.status) > 0 && Number(caughtError?.status) < 500) {
+        setWithdrawalIdempotencyKey(null);
+      }
+    } finally {
+      setWithdrawalSubmitting(false);
+    }
+  }
 
   async function handleRelease(tripId: string) {
     if (!tripId) return;
@@ -74,14 +134,9 @@ export default function DriverWalletPage() {
     }
   }
 
-  const totalReleasedCompensation = wallets.reduce(
-    (sum, wallet) => sum + (wallet.releaseAccountingVersion === 2 ? wallet.driverCompensationReleased ?? 0 : 0),
-    0,
-  );
-  const pendingCompensation = wallets.reduce(
-    (sum, wallet) => sum + (wallet.releaseAccountingVersion === 2 ? wallet.driverCompensationRemaining ?? 0 : 0),
-    0,
-  );
+  const withdrawalPending = driverWallet?.withdrawals.some((withdrawal) =>
+    ["SUBMITTING", "SUBMITTED", "UNKNOWN"].includes(withdrawal.mpesaPayoutStatus ?? ""),
+  ) ?? false;
 
   return (
     <section className="screen-card">
@@ -90,33 +145,117 @@ export default function DriverWalletPage() {
           <p className="eyebrow">Driver wallet</p>
           <h1>My Wallet</h1>
         </div>
-        <Link to="/driver/trips" className="secondary-link-button">View trips</Link>
+        <div style={{ display: "flex", gap: 8 }}>
+          <button type="button" className="secondary-button" onClick={() => void loadWalletData()} disabled={loading}>
+            Refresh wallet
+          </button>
+          <Link to="/driver/trips" className="secondary-link-button">View trips</Link>
+        </div>
       </div>
 
       {error ? <div className="error-box">{error}</div> : null}
       {releaseMessage ? <div className="success-box">{releaseMessage}</div> : null}
+      {withdrawalMessage ? <div className={withdrawalMessage.toLowerCase().includes("failed") || withdrawalMessage.toLowerCase().includes("unable") ? "error-box" : "success-box"} role="status">{withdrawalMessage}</div> : null}
 
       <div className="driver-wallet-kpis">
         <div className="driver-wallet-kpi">
           <span className="driver-wallet-kpi-icon" aria-hidden="true">✓</span>
           <div>
             <span>Available balance</span>
-            <strong>KSh {totalReleasedCompensation.toFixed(2)}</strong>
-            <small>Previously credited earnings</small>
+            <strong>KSh {Number(driverWallet?.availableBalance ?? 0).toFixed(2)}</strong>
+            <small>Ready for withdrawal</small>
           </div>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => {
+              setWithdrawalMessage(null);
+              setWithdrawalOpen(true);
+            }}
+            disabled={loading || withdrawalPending || Number(driverWallet?.availableBalance ?? 0) < 1}
+          >
+            {withdrawalPending ? "Withdrawal processing" : "Withdraw to M-Pesa"}
+          </button>
         </div>
         <div className="driver-wallet-kpi pending">
           <span className="driver-wallet-kpi-icon" aria-hidden="true">⌛</span>
           <div>
-            <span>Pending release</span>
-            <strong>KSh {pendingCompensation.toFixed(2)}</strong>
-            <small>Awaiting completion or release</small>
+            <span>Pending wallet balance</span>
+            <strong>KSh {Number(driverWallet?.pendingBalance ?? 0).toFixed(2)}</strong>
+            <small>Not yet available for withdrawal</small>
           </div>
         </div>
       </div>
       <p className="status-text" style={{ marginTop: -12, marginBottom: 20 }}>
-        Credits shown here are internal wallet entries, not completed bank or mobile-money payouts.
+        Pending M-Pesa withdrawals remain reserved until a confirmed result is received.
       </p>
+      {withdrawalPending && (
+        <div className="status-text" role="status" style={{ marginBottom: 18, padding: 12, borderRadius: 10, background: "#fff5ec", border: "1px solid #ffd7ad" }}>
+          A withdrawal is still processing or awaiting reconciliation. New withdrawals are disabled until its outcome is confirmed.
+        </div>
+      )}
+
+      {withdrawalOpen && (
+        <div
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !withdrawalSubmitting && !withdrawalIdempotencyKey) {
+              setWithdrawalOpen(false);
+            }
+          }}
+          style={{ position: "fixed", inset: 0, zIndex: 1000, display: "grid", placeItems: "center", padding: 16, background: "rgba(15, 23, 42, 0.55)" }}
+        >
+          <form
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="withdrawal-title"
+            onSubmit={handleWithdrawal}
+            style={{ width: "min(100%, 440px)", padding: 24, borderRadius: 18, background: "#fff", boxShadow: "0 24px 80px rgba(0,0,0,.24)" }}
+          >
+            <h2 id="withdrawal-title">Withdraw to M-Pesa</h2>
+            <p>Available balance: KSh {Number(driverWallet?.availableBalance ?? 0).toFixed(2)}. Withdrawals must be a whole number of shillings.</p>
+            <label style={{ display: "grid", gap: 6, marginTop: 16 }}>
+              Amount (KSh)
+              <input
+                type="number"
+                min="1"
+                step="1"
+                required
+                value={withdrawalAmount}
+                onChange={(event) => setWithdrawalAmount(event.target.value)}
+                disabled={withdrawalSubmitting || Boolean(withdrawalIdempotencyKey)}
+              />
+            </label>
+            <label style={{ display: "grid", gap: 6, marginTop: 12 }}>
+              M-Pesa phone number
+              <input
+                type="tel"
+                autoComplete="tel"
+                placeholder="07XX XXX XXX"
+                required
+                value={withdrawalPhone}
+                onChange={(event) => setWithdrawalPhone(event.target.value)}
+                disabled={withdrawalSubmitting || Boolean(withdrawalIdempotencyKey)}
+              />
+            </label>
+            {withdrawalMessage && <div className="error-box" role="alert" style={{ marginTop: 14 }}>{withdrawalMessage}</div>}
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 20 }}>
+              {!withdrawalIdempotencyKey && (
+                <button type="button" className="secondary-button" onClick={() => setWithdrawalOpen(false)} disabled={withdrawalSubmitting}>
+                  Cancel
+                </button>
+              )}
+              <button
+                type="submit"
+                className="primary-button"
+                disabled={withdrawalSubmitting || !withdrawalAmount || !withdrawalPhone}
+              >
+                {withdrawalSubmitting ? "Submitting…" : withdrawalIdempotencyKey ? "Retry safely" : "Request withdrawal"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {loading ? (
         <p className="status-text">Loading wallet data…</p>
@@ -277,6 +416,25 @@ export default function DriverWalletPage() {
           })}
         </div>
       )}
+      {driverWallet?.withdrawals?.length ? (
+        <div style={{ marginTop: 24 }}>
+          <h2>Recent withdrawals</h2>
+          <div style={{ display: "grid", gap: 8 }}>
+            {driverWallet.withdrawals.map((withdrawal) => (
+              <div key={withdrawal.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", background: "#f8fafc", border: "1px solid #dfe6ee", borderRadius: 12, padding: "12px 14px" }}>
+                <div>
+                  <strong>{formatStatus(withdrawal.mpesaPayoutStatus ?? "SUBMITTING")}</strong>
+                  <div className="status-text">
+                    {withdrawal.mpesaFailureReason ?? withdrawal.note ?? "M-Pesa withdrawal"}
+                  </div>
+                  {withdrawal.mpesaReceiptNumber && <div className="status-text">Receipt: {withdrawal.mpesaReceiptNumber}</div>}
+                </div>
+                <strong>KSh {Number(withdrawal.amount).toFixed(2)}</strong>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }

@@ -1,6 +1,7 @@
 import {
   MpesaPayoutStatus,
   RefundStatus,
+  WalletTransactionType,
 } from "@prisma/client";
 import { prisma } from "../db";
 import {
@@ -26,8 +27,27 @@ const initialRefund = {
   mpesaFailureReason: null,
 };
 
-function setup(refundValue: typeof initialRefund | null = { ...initialRefund }) {
+const initialWithdrawal = {
+  id: "withdrawal-1",
+  type: WalletTransactionType.WITHDRAWAL,
+  driverWalletId: "driver-wallet-1",
+  amount: 125,
+  mpesaPayoutStatus: MpesaPayoutStatus.SUBMITTED,
+  mpesaConversationId: "conversation-1",
+  mpesaOriginatorConversationId: "originator-1",
+  mpesaAmount: 125,
+  mpesaReceiptNumber: null,
+  mpesaResultCode: null,
+  mpesaFailureReason: null,
+};
+
+function setup(
+  refundValue: typeof initialRefund | null = { ...initialRefund },
+  withdrawalValue: typeof initialWithdrawal | null = null,
+) {
   let refund = refundValue;
+  let withdrawal = withdrawalValue;
+  let availableBalance = 0;
   const ledger = { settledAt: null as Date | null };
   const tx = {
     refund: {
@@ -84,6 +104,46 @@ function setup(refundValue: typeof initialRefund | null = { ...initialRefund }) 
         return { count: 1 };
       }),
     },
+    walletTransaction: {
+      findUnique: jest.fn(async ({ where }: { where: { mpesaConversationId: string } }) =>
+        withdrawal?.mpesaConversationId === where.mpesaConversationId ? withdrawal : null,
+      ),
+      updateMany: jest.fn(async ({
+        where,
+        data,
+      }: {
+        where: {
+          id: string;
+          type: WalletTransactionType;
+          mpesaPayoutStatus: { in?: MpesaPayoutStatus[] } | MpesaPayoutStatus;
+          mpesaConversationId: string;
+          mpesaOriginatorConversationId?: string;
+        };
+        data: Partial<typeof initialWithdrawal>;
+      }) => {
+        if (
+          !withdrawal ||
+          where.id !== withdrawal.id ||
+          where.type !== withdrawal.type ||
+          where.mpesaConversationId !== withdrawal.mpesaConversationId ||
+          (where.mpesaOriginatorConversationId !== undefined &&
+            where.mpesaOriginatorConversationId !== withdrawal.mpesaOriginatorConversationId) ||
+          (typeof where.mpesaPayoutStatus === "string"
+            ? where.mpesaPayoutStatus !== withdrawal.mpesaPayoutStatus
+            : !where.mpesaPayoutStatus.in?.includes(withdrawal.mpesaPayoutStatus))
+        ) {
+          return { count: 0 };
+        }
+        withdrawal = { ...withdrawal, ...data };
+        return { count: 1 };
+      }),
+    },
+    driverWallet: {
+      update: jest.fn(async ({ data }: { data: { availableBalance: { increment: number } } }) => {
+        availableBalance += data.availableBalance.increment;
+        return { availableBalance };
+      }),
+    },
   };
   (prisma.$transaction as jest.Mock).mockImplementation(
     async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
@@ -92,6 +152,8 @@ function setup(refundValue: typeof initialRefund | null = { ...initialRefund }) 
     tx,
     ledger,
     getRefund: () => refund,
+    getWithdrawal: () => withdrawal,
+    getAvailableBalance: () => availableBalance,
   };
 }
 
@@ -240,5 +302,97 @@ describe("M-Pesa B2C callbacks", () => {
       mpesaReceiptNumber: "QWE1234567",
     });
     expect(harness.ledger.settledAt).toBeInstanceOf(Date);
+  });
+
+  it("completes a correlated withdrawal without crediting its reserved balance", async () => {
+    const harness = setup(null, { ...initialWithdrawal });
+
+    await expect(handleB2cResult(successCallback())).resolves.toMatchObject({
+      kind: "withdrawal-completed",
+      withdrawalId: "withdrawal-1",
+    });
+    expect(harness.getWithdrawal()).toMatchObject({
+      mpesaPayoutStatus: MpesaPayoutStatus.COMPLETED,
+      mpesaReceiptNumber: "QWE1234567",
+      mpesaResultCode: 0,
+    });
+    expect(harness.getAvailableBalance()).toBe(0);
+
+    await expect(handleB2cResult(successCallback())).resolves.toMatchObject({
+      kind: "withdrawal-duplicate",
+      withdrawalId: "withdrawal-1",
+    });
+    expect(harness.tx.driverWallet.update).not.toHaveBeenCalled();
+  });
+
+  it("restores a withdrawal exactly once after a confirmed B2C failure", async () => {
+    const harness = setup(null, { ...initialWithdrawal });
+
+    await expect(handleB2cResult(successCallback(2001))).resolves.toMatchObject({
+      kind: "withdrawal-failed",
+      withdrawalId: "withdrawal-1",
+    });
+    expect(harness.getWithdrawal()).toMatchObject({
+      mpesaPayoutStatus: MpesaPayoutStatus.FAILED,
+      mpesaResultCode: 2001,
+      mpesaFailureReason: "Insufficient funds",
+    });
+    expect(harness.getAvailableBalance()).toBe(125);
+
+    await handleB2cResult(successCallback(2001));
+    expect(harness.getAvailableBalance()).toBe(125);
+    expect(harness.tx.driverWallet.update).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not finalize or restore a withdrawal when the successful callback amount mismatches", async () => {
+    const harness = setup(null, { ...initialWithdrawal });
+    const mismatchCallback = successCallback();
+    mismatchCallback.Result.ResultParameters.ResultParameter[1] = {
+      Key: "TransactionAmount",
+      Value: 126,
+    };
+
+    await expect(handleB2cResult(mismatchCallback)).resolves.toMatchObject({
+      kind: "withdrawal-mismatch",
+      withdrawalId: "withdrawal-1",
+    });
+    expect(harness.getWithdrawal()?.mpesaPayoutStatus).toBe(MpesaPayoutStatus.SUBMITTED);
+    expect(harness.getAvailableBalance()).toBe(0);
+    expect(harness.tx.walletTransaction.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("requires the withdrawal originator ID before accepting a callback", async () => {
+    const harness = setup(null, { ...initialWithdrawal });
+    const { OriginatorConversationID: _originatorId, ...result } = successCallback().Result;
+
+    await expect(handleB2cResult({ Result: result })).resolves.toMatchObject({
+      kind: "withdrawal-mismatch",
+      withdrawalId: "withdrawal-1",
+    });
+    expect(harness.getWithdrawal()?.mpesaPayoutStatus).toBe(MpesaPayoutStatus.SUBMITTED);
+    expect(harness.getAvailableBalance()).toBe(0);
+    expect(harness.tx.walletTransaction.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("keeps a timed-out withdrawal reserved and accepts a later successful result", async () => {
+    const harness = setup(null, { ...initialWithdrawal });
+    const timeoutCallback = {
+      Result: {
+        ConversationID: "conversation-1",
+        OriginatorConversationID: "originator-1",
+        ResultDesc: "B2C request timed out",
+      },
+    };
+
+    await expect(handleB2cTimeout(timeoutCallback)).resolves.toMatchObject({
+      kind: "withdrawal-timeout",
+      withdrawalId: "withdrawal-1",
+    });
+    expect(harness.getWithdrawal()?.mpesaPayoutStatus).toBe(MpesaPayoutStatus.UNKNOWN);
+    expect(harness.getAvailableBalance()).toBe(0);
+
+    await handleB2cResult(successCallback());
+    expect(harness.getWithdrawal()?.mpesaPayoutStatus).toBe(MpesaPayoutStatus.COMPLETED);
+    expect(harness.getAvailableBalance()).toBe(0);
   });
 });
