@@ -71,8 +71,10 @@ export default function AppRoutes() {
         <Route path="/help" element={<HelpCenterPage />} />
       </Route>
 
-      <Route element={<ProtectedRoute />}>
+      <Route element={<ProtectedRoute unauthenticatedRedirectTo="/" />}>
         <Route path="/account" element={<AccountSettingsPage />} />
+      </Route>
+      <Route element={<ProtectedRoute />}>
         <Route path="/customer" element={<RoleRoute allowedRoles={["CUSTOMER", "AUTHORIZED_REPRESENTATIVE"]}><CustomerDashboardPage /></RoleRoute>} />
         <Route path="/customer/requests" element={<RoleRoute allowedRoles={["CUSTOMER", "AUTHORIZED_REPRESENTATIVE"]}><CustomerRequestsPage /></RoleRoute>} />
         <Route path="/customer/requests/new" element={<RoleRoute allowedRoles={["CUSTOMER", "AUTHORIZED_REPRESENTATIVE"]}><CreateTransportRequestPage /></RoleRoute>} />

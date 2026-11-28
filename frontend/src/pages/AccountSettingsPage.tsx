@@ -1,12 +1,10 @@
 import { useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { apiRequest } from "../lib/api";
 import { ApiError } from "../types/auth";
 
 export default function AccountSettingsPage() {
   const { logout } = useAuth();
-  const navigate = useNavigate();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -18,7 +16,6 @@ export default function AccountSettingsPage() {
     try {
       await apiRequest<null>("/api/users/me", { method: "DELETE" });
       logout();
-      navigate("/", { replace: true });
     } catch (caughtError) {
       const apiError = caughtError as ApiError;
       setError(apiError?.error ?? "Account deletion failed. Please try again.");
