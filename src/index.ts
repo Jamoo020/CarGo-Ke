@@ -15,7 +15,10 @@ const io = new SocketIOServer(server, {
   },
   allowRequest: (request, callback) => {
     const origin = request.headers.origin;
-    callback(null, isAllowedSocketOrigin(origin, config.socketAllowedOrigins));
+    callback(
+      null,
+      isAllowedSocketOrigin(origin, config.socketAllowedOrigins, config.environment === "production"),
+    );
   },
 });
 

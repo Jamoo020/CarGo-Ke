@@ -14,7 +14,6 @@ import driverRoutes from "./routes/driverRoutes";
 import trackingRoutes from "./routes/trackingRoutes";
 import disputeRoutes from "./routes/disputeRoutes";
 import adminRoutes from "./routes/adminRoutes";
-import devRoutes from "./routes/devRoutes";
 import { errorHandler } from "./middleware/errorHandler";
 
 const app = express();

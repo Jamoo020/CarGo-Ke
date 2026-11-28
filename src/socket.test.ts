@@ -332,6 +332,7 @@ describe("socket origins and trip updates", () => {
     expect(isAllowedSocketOrigin("http://localhost:5173", allowed)).toBe(true);
     expect(isAllowedSocketOrigin("https://unknown.example", allowed)).toBe(false);
     expect(isAllowedSocketOrigin(undefined, allowed)).toBe(true);
+    expect(isAllowedSocketOrigin(undefined, allowed, true)).toBe(false);
   });
 
   it("targets the authorized trip room for GPS and milestone updates", async () => {

@@ -15,8 +15,15 @@ type AuthenticatedSocket = {
   emit(event: string, ...args: unknown[]): unknown;
 };
 
-export function isAllowedSocketOrigin(origin: string | undefined, allowedOrigins: string[]): boolean {
-  return !origin || allowedOrigins.includes(origin);
+export function isAllowedSocketOrigin(
+  origin: string | undefined,
+  allowedOrigins: string[],
+  requireOrigin = false,
+): boolean {
+  if (origin === undefined) {
+    return !requireOrigin;
+  }
+  return allowedOrigins.includes(origin);
 }
 
 export function disconnectUserSockets(io: Server, userId: string): void {
