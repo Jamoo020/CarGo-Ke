@@ -16,6 +16,7 @@ const mockUploadTripInspectionPhoto = vi.fn();
 const mockUploadTripLicensePhoto = vi.fn();
 const mockGetMyDriverVerification = vi.fn();
 const mockSubmitDriverVerification = vi.fn();
+const mockUploadDisputeEvidence = vi.fn();
 
 vi.mock("../lib/auth", async () => {
   const actual = await vi.importActual<typeof import("../lib/auth")>("../lib/auth");
@@ -44,6 +45,10 @@ vi.mock("../lib/driver", async () => {
   };
 });
 
+vi.mock("../lib/disputes", () => ({
+  uploadDisputeEvidence: (...args: unknown[]) => mockUploadDisputeEvidence(...args),
+}));
+
 beforeEach(() => {
   clearToken();
   localStorage.clear();
@@ -57,6 +62,7 @@ beforeEach(() => {
   mockUploadTripInspectionPhoto.mockReset();
   mockGetMyDriverVerification.mockReset();
   mockSubmitDriverVerification.mockReset();
+  mockUploadDisputeEvidence.mockReset();
   mockGetMyDriverVerification.mockResolvedValue({
     data: {
       verificationStatus: "APPROVED",
@@ -250,6 +256,7 @@ describe("driver frontend workflows", () => {
         transportRequest: { origin: "Nairobi", destination: "Mombasa" },
       },
     });
+
     mockUploadTripLicensePhoto.mockResolvedValue({ data: { url } });
 
     render(
@@ -265,6 +272,53 @@ describe("driver frontend workflows", () => {
       expect(mockUploadTripLicensePhoto).toHaveBeenCalledWith(tripId, photo);
       expect(screen.getByText(/license photo uploaded for this trip/i)).toBeInTheDocument();
     });
+  });
+
+  it("allows the driver to upload evidence to an active dispute", async () => {
+    localStorage.setItem("cargo_kenya_token", "token");
+    const tripId = "trip-disputed";
+    const disputeId = "dispute-driver";
+    const evidenceFile = new File(["photo"], "evidence.jpg", { type: "image/jpeg" });
+    mockGetTrip.mockResolvedValue({
+      data: {
+        id: tripId,
+        status: "DISPUTED",
+        driverFee: 1500,
+        dispute: {
+          id: disputeId,
+          tripId,
+          customerId: "customer-1",
+          status: "OPEN",
+          description: "Vehicle damage",
+          evidenceUrls: [],
+        },
+        transportRequest: { origin: "Nairobi", destination: "Mombasa" },
+      },
+    });
+    mockUploadDisputeEvidence.mockResolvedValue({
+      data: {
+        id: disputeId,
+        tripId,
+        customerId: "customer-1",
+        status: "OPEN",
+        description: "Vehicle damage",
+        evidenceUrls: [],
+      },
+    });
+
+    render(
+      <MemoryRouter initialEntries={[`/driver/trips/${tripId}`]}>
+        <App />
+      </MemoryRouter>,
+    );
+
+    const input = await screen.findByLabelText(/upload dispute evidence/i);
+    fireEvent.change(input, { target: { files: [evidenceFile] } });
+
+    await waitFor(() => {
+      expect(mockUploadDisputeEvidence).toHaveBeenCalledWith(disputeId, evidenceFile);
+    });
+    expect(screen.getByText("Vehicle damage")).toBeInTheDocument();
   });
 
   it("requires submitting a pickup inspection instead of offering the internal transition action", async () => {

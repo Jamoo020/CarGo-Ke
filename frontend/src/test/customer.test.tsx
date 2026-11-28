@@ -18,6 +18,7 @@ const mockCreatePayment = vi.fn();
 const mockSimulateMockMpesaSuccess = vi.fn();
 const mockGetTripPayment = vi.fn();
 const mockCreateDispute = vi.fn();
+const mockUploadDisputeEvidence = vi.fn();
 const mockListTripInspections = vi.fn();
 
 vi.mock("../components/map/Map", () => ({ default: () => null }));
@@ -58,6 +59,10 @@ vi.mock("../lib/driver", async () => {
   };
 });
 
+vi.mock("../lib/disputes", () => ({
+  uploadDisputeEvidence: (...args: unknown[]) => mockUploadDisputeEvidence(...args),
+}));
+
 beforeEach(() => {
   clearToken();
   localStorage.clear();
@@ -73,6 +78,7 @@ beforeEach(() => {
   mockSimulateMockMpesaSuccess.mockReset();
   mockGetTripPayment.mockReset();
   mockCreateDispute.mockReset();
+  mockUploadDisputeEvidence.mockReset();
   mockListTripInspections.mockReset();
   mockListTripInspections.mockResolvedValue({ data: [] });
 
@@ -1057,6 +1063,7 @@ describe("customer foundation workflow", () => {
         resolutionType: null,
         resolutionAmount: null,
         resolutionSummary: null,
+        evidenceUrls: [],
         resolvedAt: null,
         createdAt: "2024-01-02T01:00:00.000Z",
         updatedAt: "2024-01-02T01:00:00.000Z",
@@ -1085,6 +1092,25 @@ describe("customer foundation workflow", () => {
       expect(screen.getByText(/Dispute opened successfully/i)).toBeInTheDocument();
       expect(screen.getByText(/DISPUTE-REFERENCE/i)).toBeInTheDocument();
       expect(screen.getByText(/^Open$/)).toBeInTheDocument();
+    });
+
+    const evidenceFile = new File(["photo"], "evidence.jpg", { type: "image/jpeg" });
+    const evidenceUrl = "/api/disputes/dispute-1/evidence/0123456789abcdef0123456789abcdef.jpg";
+    mockUploadDisputeEvidence.mockResolvedValue({
+      data: {
+        id: "dispute-1",
+        tripId: "trip-booked-2",
+        customerId: "cust-1",
+        status: "OPEN",
+        evidenceUrls: [evidenceUrl],
+      },
+    });
+    fireEvent.change(screen.getByLabelText(/upload dispute evidence/i), {
+      target: { files: [evidenceFile] },
+    });
+
+    await waitFor(() => {
+      expect(mockUploadDisputeEvidence).toHaveBeenCalledWith("dispute-1", evidenceFile);
     });
   });
 

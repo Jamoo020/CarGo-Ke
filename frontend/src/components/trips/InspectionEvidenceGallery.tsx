@@ -28,14 +28,14 @@ function InspectionEvidenceImage({
     apiGetBlob(url, controller.signal)
       .then((image) => {
         if (!image.type.startsWith("image/")) {
-          throw new Error("The inspection evidence is not a valid image.");
+          throw new Error("The evidence is not a valid image.");
         }
         objectUrl = URL.createObjectURL(image);
         setImageUrl(objectUrl);
       })
       .catch((loadError: unknown) => {
         if (!controller.signal.aborted) {
-          setError(loadError instanceof Error ? loadError.message : "Unable to load inspection photo.");
+          setError(loadError instanceof Error ? loadError.message : "Unable to load evidence photo.");
         }
       });
 
@@ -67,7 +67,7 @@ function InspectionEvidenceImage({
         </>
       ) : error ? (
         <div role="status" style={{ padding: 12, color: "#9b1c1c", textAlign: "center" }}>
-          {error}
+        {error}
         </div>
       ) : (
         <div role="status" style={{ padding: 12, color: "#526071" }}>Loading photo…</div>
@@ -85,7 +85,7 @@ export default function InspectionEvidenceGallery({
   if (!urls.length) {
     return (
       <div style={{ padding: 12, borderRadius: 12, background: "#f8fafc", color: "#526071", border: "1px solid #e7edf5" }}>
-        No evidence photos available for this inspection.
+        No evidence photos available.
       </div>
     );
   }

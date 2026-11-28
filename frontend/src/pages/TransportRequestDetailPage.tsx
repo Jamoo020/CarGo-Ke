@@ -11,6 +11,7 @@ import {
   getTripPayment,
   createDispute,
 } from "../lib/customer";
+import { uploadDisputeEvidence } from "../lib/disputes";
 import PaymentMethodSelector, { PaymentMethod } from "../components/payment/PaymentMethodSelector";
 import {
   TransportRequest,
@@ -24,6 +25,7 @@ import {
 import { ApiError } from "../types/auth";
 import { listTripInspections, transitionTrip } from "../lib/driver";
 import InspectionEvidenceGallery from "../components/trips/InspectionEvidenceGallery";
+import DisputeEvidenceSection from "../components/disputes/DisputeEvidenceSection";
 import {
   formatDateTime,
   formatDisplayName,
@@ -92,12 +94,14 @@ export default function TransportRequestDetailPage() {
   const [isPaying, setIsPaying] = useState(false);
   const [isConfirmingPayment, setIsConfirmingPayment] = useState(false);
   const [isSubmittingDispute, setIsSubmittingDispute] = useState(false);
+  const [isUploadingDisputeEvidence, setIsUploadingDisputeEvidence] = useState(false);
   const [showPaymentMethodSelector, setShowPaymentMethodSelector] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [paymentSuccess, setPaymentSuccess] = useState<string | null>(null);
   const [disputeError, setDisputeError] = useState<string | null>(null);
   const [disputeSuccess, setDisputeSuccess] = useState<string | null>(null);
+  const [disputeEvidenceError, setDisputeEvidenceError] = useState<string | null>(null);
   const [isCancelling, setIsCancelling] = useState(false);
   const [cancellationError, setCancellationError] = useState<string | null>(null);
   const [selectingQuoteId, setSelectingQuoteId] = useState<string | null>(null);
@@ -135,6 +139,7 @@ export default function TransportRequestDetailPage() {
       setDispute(null);
       setDisputeError(null);
       setDisputeSuccess(null);
+      setDisputeEvidenceError(null);
       setQuoteSelectionSuccess(null);
       setQuoteConfirmation(null);
       setExpandedQuoteId(null);
@@ -220,6 +225,9 @@ export default function TransportRequestDetailPage() {
           currentTrip.transportRequestId === requestId,
       );
       setTrip(matchedTrip ?? null);
+      if (matchedTrip?.status === "DISPUTED") {
+        setDispute(matchedTrip.dispute ?? null);
+      }
 
       if (matchedTrip) {
         await loadTripInspections(matchedTrip.id);
@@ -238,6 +246,8 @@ export default function TransportRequestDetailPage() {
         setDispute(null);
         setDisputeError(null);
         setDisputeSuccess(null);
+        setDisputeEvidenceError(null);
+        setDisputeEvidenceError(null);
       }
     } catch (caughtError) {
       const apiError = caughtError as ApiError;
@@ -358,7 +368,7 @@ export default function TransportRequestDetailPage() {
 
       setDispute(response.data);
       setDisputeSuccess("Dispute opened successfully.");
-      setTrip({ ...trip, status: "DISPUTED" });
+      setTrip({ ...trip, status: "DISPUTED", dispute: response.data });
       setRequest((currentRequest) =>
         currentRequest ? { ...currentRequest, status: "DISPUTED" } : currentRequest,
       );
@@ -379,6 +389,25 @@ export default function TransportRequestDetailPage() {
       setDisputeError(message);
     } finally {
       setIsSubmittingDispute(false);
+    }
+  }
+
+  async function handleUploadDisputeEvidence(file: File) {
+    if (!dispute) return;
+
+    setIsUploadingDisputeEvidence(true);
+    setDisputeEvidenceError(null);
+    try {
+      const response = await uploadDisputeEvidence(dispute.id, file);
+      setDispute(response.data);
+      setTrip((current) => current
+        ? { ...current, dispute: response.data }
+        : current);
+    } catch (caughtError) {
+      const apiError = caughtError as ApiError;
+      setDisputeEvidenceError(apiError.error ?? "Unable to upload dispute evidence.");
+    } finally {
+      setIsUploadingDisputeEvidence(false);
     }
   }
 
@@ -1253,52 +1282,61 @@ export default function TransportRequestDetailPage() {
                   {disputeSuccess ? <div className="success-box">{disputeSuccess}</div> : null}
 
                   {dispute ? (
-                    <div className="detail-list dispute-info">
-                      <div>
-                        <dt>Dispute ID</dt>
-                        <dd>{formatReference("dispute", dispute.id)}</dd>
-                      </div>
-                      <div>
-                        <dt>Status</dt>
-                        <dd>{formatStatus(dispute.status)}</dd>
-                      </div>
-                      <div>
-                        <dt>Category</dt>
-                        <dd>{dispute.category ? formatStatus(dispute.category) : "Not provided"}</dd>
-                      </div>
-                      <div>
-                        <dt>Priority</dt>
-                        <dd>{formatStatus(dispute.priority ?? "NORMAL")}</dd>
-                      </div>
-                      <div>
-                        <dt>Description</dt>
-                        <dd>{dispute.description ?? "-"}</dd>
-                      </div>
-                      {dispute.resolutionType ? (
+                    <>
+                      <div className="detail-list dispute-info">
                         <div>
-                          <dt>Resolution type</dt>
-                          <dd>{formatStatus(dispute.resolutionType)}</dd>
+                          <dt>Dispute ID</dt>
+                          <dd>{formatReference("dispute", dispute.id)}</dd>
                         </div>
-                      ) : null}
-                      {dispute.resolutionAmount !== undefined && dispute.resolutionAmount !== null ? (
                         <div>
-                          <dt>Resolution amount</dt>
-                          <dd>KSh {dispute.resolutionAmount}</dd>
+                          <dt>Status</dt>
+                          <dd>{formatStatus(dispute.status)}</dd>
                         </div>
-                      ) : null}
-                      {dispute.resolutionSummary ? (
                         <div>
-                          <dt>Resolution summary</dt>
-                          <dd>{dispute.resolutionSummary}</dd>
+                          <dt>Category</dt>
+                          <dd>{dispute.category ? formatStatus(dispute.category) : "Not provided"}</dd>
                         </div>
-                      ) : null}
-                      {dispute.resolvedAt ? (
                         <div>
-                          <dt>Resolved</dt>
-                          <dd>{formatDate(dispute.resolvedAt)}</dd>
+                          <dt>Priority</dt>
+                          <dd>{formatStatus(dispute.priority ?? "NORMAL")}</dd>
                         </div>
-                      ) : null}
-                    </div>
+                        <div>
+                          <dt>Description</dt>
+                          <dd>{dispute.description ?? "-"}</dd>
+                        </div>
+                        {dispute.resolutionType ? (
+                          <div>
+                            <dt>Resolution type</dt>
+                            <dd>{formatStatus(dispute.resolutionType)}</dd>
+                          </div>
+                        ) : null}
+                        {dispute.resolutionAmount !== undefined && dispute.resolutionAmount !== null ? (
+                          <div>
+                            <dt>Resolution amount</dt>
+                            <dd>KSh {dispute.resolutionAmount}</dd>
+                          </div>
+                        ) : null}
+                        {dispute.resolutionSummary ? (
+                          <div>
+                            <dt>Resolution summary</dt>
+                            <dd>{dispute.resolutionSummary}</dd>
+                          </div>
+                        ) : null}
+                        {dispute.resolvedAt ? (
+                          <div>
+                            <dt>Resolved</dt>
+                            <dd>{formatDate(dispute.resolvedAt)}</dd>
+                          </div>
+                        ) : null}
+                      </div>
+                      <DisputeEvidenceSection
+                        photoUrls={dispute.evidenceUrls}
+                        canUpload={dispute.status === "OPEN" || dispute.status === "UNDER_REVIEW"}
+                        uploading={isUploadingDisputeEvidence}
+                        error={disputeEvidenceError}
+                        onUpload={handleUploadDisputeEvidence}
+                      />
+                    </>
                   ) : trip.status === "DISPUTED" ? (
                     <p className="status-text">
                       A dispute is active for this trip. Contact support for details.

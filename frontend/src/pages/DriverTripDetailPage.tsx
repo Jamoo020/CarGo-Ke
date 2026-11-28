@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import Map from "../components/map/Map";
 import InspectionEvidenceGallery from "../components/trips/InspectionEvidenceGallery";
+import DisputeEvidenceSection from "../components/disputes/DisputeEvidenceSection";
 import { confirmTripCompletion, createInspection, getTrip, transitionTrip, uploadTripInspectionPhoto, uploadTripLicensePhoto } from "../lib/driver";
+import { uploadDisputeEvidence } from "../lib/disputes";
 import { getApiUrl } from "../lib/api";
 import { Trip } from "../types/customer";
 import { getStoredRouteLocationIssue } from "../lib/routeLocation";
@@ -100,6 +102,8 @@ export default function DriverTripDetailPage() {
   const [inspectionError, setInspectionError] = useState<string | null>(null);
   const [licensePhotoUploading, setLicensePhotoUploading] = useState(false);
   const [licensePhotoError, setLicensePhotoError] = useState<string | null>(null);
+  const [disputeEvidenceUploading, setDisputeEvidenceUploading] = useState(false);
+  const [disputeEvidenceError, setDisputeEvidenceError] = useState<string | null>(null);
   const [inspectionPhotoUploads, setInspectionPhotoUploads] = useState<Array<{ file: File; preview: string; uploading: boolean; url?: string; error?: string }>>([]);
   const [odometerPhoto, setOdometerPhoto] = useState<{ file: File; preview: string; uploading: boolean; url?: string; error?: string } | null>(null);
   const [inspectionForm, setInspectionForm] = useState({
@@ -189,6 +193,29 @@ export default function DriverTripDetailPage() {
       setLicensePhotoError(message);
     } finally {
       setLicensePhotoUploading(false);
+    }
+  }
+
+  async function handleDisputeEvidenceUpload(file: File) {
+    const dispute = trip?.dispute;
+    if (!dispute) return;
+
+    setDisputeEvidenceUploading(true);
+    setDisputeEvidenceError(null);
+    try {
+      const response = await uploadDisputeEvidence(dispute.id, file);
+      setTrip((current) => current
+        ? { ...current, dispute: response.data }
+        : current);
+    } catch (uploadError) {
+      const message = uploadError instanceof Error
+        ? uploadError.message
+        : typeof uploadError === "object" && uploadError !== null && "error" in uploadError && typeof uploadError.error === "string"
+          ? uploadError.error
+          : "Unable to upload dispute evidence.";
+      setDisputeEvidenceError(message);
+    } finally {
+      setDisputeEvidenceUploading(false);
     }
   }
 
@@ -679,6 +706,21 @@ export default function DriverTripDetailPage() {
           )}
         </div>
       </div>
+
+      {trip.dispute ? (
+        <div className="trip-detail-panel driver-dispute-panel" style={{ marginTop: 24 }}>
+          <span className="eyebrow">Trip dispute</span>
+          <h2>{formatStatus(trip.dispute.status)}</h2>
+          {trip.dispute.description ? <p>{trip.dispute.description}</p> : null}
+          <DisputeEvidenceSection
+            photoUrls={trip.dispute.evidenceUrls}
+            canUpload={trip.dispute.status === "OPEN" || trip.dispute.status === "UNDER_REVIEW"}
+            uploading={disputeEvidenceUploading}
+            error={disputeEvidenceError}
+            onUpload={handleDisputeEvidenceUpload}
+          />
+        </div>
+      ) : null}
 
       {trip.requiresTripLicensePhoto && (
         <div className="trip-detail-panel driver-trip-license-photo-panel" style={{ marginTop: 24 }}>

@@ -110,6 +110,7 @@ export interface Trip {
   updatedAt: string;
   customer?: { fullName: string | null } | null;
   driver?: { user?: { fullName: string | null; phoneNumber?: string | null } | null } | null;
+  dispute?: Dispute | null;
   transportRequest?: TransportRequest | null;
 }
 
@@ -207,6 +208,7 @@ export interface Dispute {
   resolutionType?: string | null;
   resolutionAmount?: number | null;
   resolutionSummary?: string | null;
+  evidenceUrls?: string[];
   resolvedAt?: string | null;
   createdAt: string;
   updatedAt: string;

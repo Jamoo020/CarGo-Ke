@@ -10,6 +10,7 @@ import { confirmTripCompletionTx } from "./completionService";
 const TRIP_PRESENTATION_INCLUDE: Prisma.TripInclude = {
   transportRequest: { include: { vehicleDetail: true } },
   customer: { select: { fullName: true } },
+  dispute: true,
   driver: {
     select: {
       id: true,
@@ -36,6 +37,7 @@ const DRIVER_CONTACT_VISIBLE_STATUSES = new Set<TripStatus>([
 const TRIP_DETAIL_INCLUDE = {
   transportRequest: { include: { vehicleDetail: true } },
   customer: { select: { fullName: true } },
+  dispute: true,
   driver: {
     select: {
       id: true,

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { getDispute, updateDispute } from "../../lib/admin";
+import DisputeEvidenceSection from "../../components/disputes/DisputeEvidenceSection";
 import { formatReference, formatStatus } from "../../lib/presentation";
 
 export default function DisputesPage() {
@@ -86,6 +87,7 @@ export default function DisputesPage() {
           <h3>{formatReference("dispute", selected.id)}</h3>
           <p>Trip: {formatReference("trip", selected.tripId)}</p>
           <p>Description: {selected.description ?? "-"}</p>
+          <DisputeEvidenceSection photoUrls={selected.evidenceUrls} />
           <div>
             <label>Status</label>
             <select value={status} onChange={(e) => setStatus(e.target.value)}>

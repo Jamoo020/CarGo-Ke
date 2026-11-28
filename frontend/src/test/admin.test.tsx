@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import App from "../app/App";
+import DisputesPage from "../pages/admin/DisputesPage";
 import { formatReference } from "../lib/presentation";
 import { clearToken } from "../lib/storage";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +14,8 @@ const mockListTrips = vi.fn();
 const mockListPayments = vi.fn();
 const mockListConfig = vi.fn();
 const mockListAuditLogs = vi.fn();
+const mockGetDispute = vi.fn();
+const mockUpdateDispute = vi.fn();
 
 vi.mock("../lib/auth", async () => {
   const actual = await vi.importActual<typeof import("../lib/auth")>("../lib/auth");
@@ -32,6 +35,8 @@ vi.mock("../lib/admin", async () => {
     listPayments: (...args: Parameters<typeof actual.listPayments>) => mockListPayments(...args),
     listConfig: (...args: Parameters<typeof actual.listConfig>) => mockListConfig(...args),
     listAuditLogs: (...args: Parameters<typeof actual.listAuditLogs>) => mockListAuditLogs(...args),
+    getDispute: (...args: Parameters<typeof actual.getDispute>) => mockGetDispute(...args),
+    updateDispute: (...args: Parameters<typeof actual.updateDispute>) => mockUpdateDispute(...args),
   };
 });
 
@@ -45,6 +50,8 @@ beforeEach(() => {
   mockListPayments.mockReset();
   mockListConfig.mockReset();
   mockListAuditLogs.mockReset();
+  mockGetDispute.mockReset();
+  mockUpdateDispute.mockReset();
 
   mockGetCurrentUser.mockResolvedValue({
     data: {
@@ -60,6 +67,30 @@ beforeEach(() => {
 });
 
 describe("admin frontend integration flows", () => {
+  it("shows dispute evidence photos when an admin loads a dispute", async () => {
+    mockGetDispute.mockResolvedValue({
+      data: {
+        id: "dispute-1",
+        tripId: "trip-1",
+        customerId: "customer-1",
+        status: "OPEN",
+        evidenceUrls: [],
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <DisputesPage />
+      </MemoryRouter>,
+    );
+
+    await userEvent.type(screen.getByPlaceholderText(/enter dispute id/i), "dispute-1");
+    await userEvent.click(screen.getByRole("button", { name: /load dispute/i }));
+
+    expect(await screen.findByRole("heading", { name: /evidence photos/i })).toBeInTheDocument();
+    expect(screen.queryByLabelText(/upload dispute evidence/i)).not.toBeInTheDocument();
+  });
+
   it("renders the admin dashboard and provides role navigation links", async () => {
     localStorage.setItem("cargo_kenya_token", "token-123");
 
