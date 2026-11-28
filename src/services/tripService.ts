@@ -6,6 +6,7 @@ import { CurrentUser, getDriverForCurrentUser, verifyTripParticipation } from ".
 import { cancelTrip as cancelTripRequest } from "./cancellationService";
 import { releaseDriverFundsForTripStatus } from "./walletService";
 import { confirmTripCompletionTx } from "./completionService";
+import { sendTripStatusEmail } from "./emailService";
 
 const TRIP_PRESENTATION_INCLUDE: Prisma.TripInclude = {
   transportRequest: { include: { vehicleDetail: true } },
@@ -397,8 +398,9 @@ export async function transitionTripStatus(
     }
   }
 
+  let updatedTrip: Awaited<ReturnType<typeof executeTransition>>;
   try {
-    return await prisma.$transaction(
+    updatedTrip = await prisma.$transaction(
       async (transaction) => executeTransition(transaction),
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
@@ -408,6 +410,28 @@ export async function transitionTripStatus(
     }
     throw error;
   }
+
+  if (
+    (transition.to === TripStatus.IN_TRANSIT || transition.to === TripStatus.DELIVERED) &&
+    trip.customerId
+  ) {
+    try {
+      const customer = await prisma.user.findUnique({
+        where: { id: trip.customerId },
+        select: { email: true },
+      });
+      if (customer?.email) {
+        await sendTripStatusEmail(customer.email, tripId, transition.to);
+      }
+    } catch (error) {
+      console.error(
+        "[Trip] Failed to notify customer of trip status:",
+        error instanceof Error ? error.message : "unknown error",
+      );
+    }
+  }
+
+  return updatedTrip;
 }
 
 export function getAllowedTripTransitionActions() {

@@ -9,6 +9,7 @@ import {
 import { prisma } from "../db";
 import { AppError } from "../errors/AppError";
 import { createAdminAuditLog } from "./adminAuditService";
+import { sendKycApprovedEmail } from "./emailService";
 
 export const ADMIN_CAPABILITIES = {
   USER_MANAGEMENT: "USER_MANAGEMENT",
@@ -291,7 +292,14 @@ export async function getDriverAdmin(driverId: string, currentUser?: AdminActor)
 }
 
 export async function approveDriverAdmin(driverId: string, payload: { reason?: string }, currentUser: AdminActor) {
-  return applyDriverVerificationDecision(driverId, DriverVerificationStatus.APPROVED, currentUser, payload.reason);
+  const driver = await applyDriverVerificationDecision(
+    driverId,
+    DriverVerificationStatus.APPROVED,
+    currentUser,
+    payload.reason,
+  );
+  await sendKycApprovedEmail(driver.user.email, driver.user.fullName ?? "there");
+  return driver;
 }
 
 export async function rejectDriverAdmin(driverId: string, payload: { reason?: string }, currentUser: AdminActor) {

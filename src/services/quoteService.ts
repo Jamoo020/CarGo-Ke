@@ -9,6 +9,7 @@ import {
   toMoneyNumber,
   type MoneyValue,
 } from "../lib/money";
+import { sendNewQuoteEmail } from "./emailService";
 
 const ACTIVE_REPRESENTATIVE_STATUS = "ACTIVE";
 const DRIVER_VERIFIED_STATUS = true;
@@ -155,6 +156,7 @@ export async function createDriverQuote(
 
   const transportRequest = await prisma.transportRequest.findUnique({
     where: { id: transportRequestId },
+    include: { customer: { select: { email: true } } },
   });
 
   if (!transportRequest) {
@@ -187,7 +189,7 @@ export async function createDriverQuote(
     throw new AppError("Driver has already submitted a quotation for this request", 409);
   }
 
-  return prisma.$transaction(async (tx) => {
+  const quote = await prisma.$transaction(async (tx) => {
     const quote = await tx.driverQuote.create({
       data: {
         transportRequestId,
@@ -208,6 +210,9 @@ export async function createDriverQuote(
 
     return quote;
   });
+
+  await sendNewQuoteEmail(transportRequest.customer.email, transportRequest.id);
+  return quote;
 }
 
 export async function listQuotesForTransportRequest(

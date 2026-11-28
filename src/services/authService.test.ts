@@ -10,6 +10,7 @@ import { errorHandler } from "../middleware/errorHandler";
 import { validateRegistration } from "../middleware/validateRequest";
 import { createJwtToken, deleteUserAccount, registerUser } from "./authService";
 import { register } from "../controllers/authController";
+import { sendWelcomeEmail } from "./emailService";
 
 jest.mock("../db", () => ({
   prisma: {
@@ -28,6 +29,10 @@ jest.mock("../db", () => ({
     },
     $transaction: jest.fn(),
   },
+}));
+
+jest.mock("./emailService", () => ({
+  sendWelcomeEmail: jest.fn().mockResolvedValue(undefined),
 }));
 
 jest.mock("bcrypt", () => ({
@@ -94,6 +99,7 @@ describe("public registration roles", () => {
       }),
     );
     expect(mockedPrisma.driver.create).not.toHaveBeenCalled();
+    expect(sendWelcomeEmail).toHaveBeenCalledWith("customer@example.test", "there");
     expect(mockedPrisma.auditLog.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({

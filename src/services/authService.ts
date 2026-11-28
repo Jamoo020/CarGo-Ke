@@ -16,6 +16,7 @@ import {
   createAuthAuditEvent,
   logAuthAuditEventBestEffort,
 } from "./authAuditService";
+import { sendWelcomeEmail } from "./emailService";
 
 const SALT_ROUNDS = 12;
 
@@ -76,7 +77,7 @@ export async function registerUser(
   const passwordHash = await hashPassword(validatedInput.password);
   const consentGivenAt = new Date();
 
-  return prisma.$transaction(async (tx) => {
+  const createdUser = await prisma.$transaction(async (tx) => {
     const createdUser = await tx.user.create({
       data: {
         email: validatedInput.email,
@@ -109,6 +110,9 @@ export async function registerUser(
 
     return createdUser;
   });
+
+  await sendWelcomeEmail(createdUser.email, createdUser.fullName ?? "there");
+  return createdUser;
 }
 
 export async function deleteUserAccount(userId: string) {

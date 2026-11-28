@@ -3,10 +3,14 @@ import { prisma } from "../db";
 import { releaseDriverFundsForTripStatus } from "./walletService";
 import { verifyTripParticipation } from "./authorizationService";
 import { getTripById, transitionTripStatus } from "./tripService";
+import { sendTripStatusEmail } from "./emailService";
 
 jest.mock("../db", () => ({
   prisma: {
     $transaction: jest.fn(),
+    user: {
+      findUnique: jest.fn(),
+    },
     trip: {
       findUnique: jest.fn(),
     },
@@ -26,9 +30,14 @@ jest.mock("./cancellationService", () => ({
   cancelTrip: jest.fn(),
 }));
 
+jest.mock("./emailService", () => ({
+  sendTripStatusEmail: jest.fn().mockResolvedValue(undefined),
+}));
+
 const mockedPrisma = prisma as jest.Mocked<typeof prisma>;
 const mockedVerifyTrip = verifyTripParticipation as jest.Mock;
 const mockedRelease = releaseDriverFundsForTripStatus as jest.Mock;
+const mockedSendTripStatusEmail = sendTripStatusEmail as jest.Mock;
 const admin = { userId: "admin-user", role: UserRole.ADMIN };
 
 describe("trip detail driver contact visibility", () => {
@@ -51,6 +60,7 @@ describe("trip detail driver contact visibility", () => {
     jest.clearAllMocks();
     mockedVerifyTrip.mockResolvedValue({ id: "trip-1" });
     (mockedPrisma.trip.findUnique as jest.Mock).mockResolvedValue(trip);
+    (mockedPrisma.user.findUnique as jest.Mock).mockResolvedValue({ email: "customer@example.test" });
   });
 
   it("reveals the phone to the customer after confirmed payment and booking", async () => {
@@ -235,5 +245,23 @@ describe("concurrent trip transitions", () => {
       where: { id: "trip-1", status: TripStatus.DELIVERY_PENDING },
       data: { status: TripStatus.DELIVERED },
     });
+  });
+
+  it.each([
+    ["beginTransit", TripStatus.TRIP_ACTIVE, TripStatus.IN_TRANSIT],
+    ["confirmDelivery", TripStatus.DELIVERY_PENDING, TripStatus.DELIVERED],
+  ])("emails the customer after the %s transition commits", async (action, initialStatus, status) => {
+    transactionHarness(initialStatus as TripStatus, false, false, 3);
+
+    await transitionTripStatus("trip-1", action, {
+      userId: "customer-1",
+      role: action === "beginTransit" ? UserRole.ADMIN : UserRole.CUSTOMER,
+    });
+
+    expect(mockedSendTripStatusEmail).toHaveBeenCalledWith(
+      "customer@example.test",
+      "trip-1",
+      status,
+    );
   });
 });

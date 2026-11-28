@@ -122,6 +122,8 @@ export interface AppConfig {
   mpesaLiveWithdrawalsEnabled: boolean;
   mpesa: MpesaConfig | null;
   googleMapsApiKey?: string;
+  resendApiKey?: string;
+  resendFromEmail?: string;
 }
 
 const MPESA_REQUIRED_ENV_VARS = [
@@ -267,6 +269,8 @@ export const config: AppConfig = {
   mpesaLiveWithdrawalsEnabled: getMpesaLiveWithdrawalsEnabled(process.env),
   mpesa: getMpesaConfiguration(paymentMode, environment, process.env),
   googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY,
+  resendApiKey: process.env.RESEND_API_KEY?.trim() || undefined,
+  resendFromEmail: process.env.RESEND_FROM_EMAIL?.trim() || undefined,
 };
 
 validateProductionEnvironment(environment, process.env);
