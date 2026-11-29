@@ -48,8 +48,10 @@ export function getMpesaLiveWithdrawalsEnabled(env: NodeJS.ProcessEnv = process.
 }
 
 export function getAllowMockPaymentsInProduction(env: NodeJS.ProcessEnv = process.env): boolean {
-  const name = "ALLOW_MOCK_PAYMENTS_IN_PRODUCTION";
-  const value = env[name];
+  const name = "ALLOW_PRODUCTION_MOCK_PAYMENTS";
+  const legacyName = "ALLOW_MOCK_PAYMENTS_IN_PRODUCTION";
+  const configuredName = env[name] === undefined ? legacyName : name;
+  const value = env[configuredName];
   if (value === undefined) {
     return false;
   }
@@ -59,7 +61,7 @@ export function getAllowMockPaymentsInProduction(env: NodeJS.ProcessEnv = proces
   if (value.toLowerCase() === "false") {
     return false;
   }
-  throw new Error(`${name} must be either true or false`);
+  throw new Error(`${configuredName} must be either true or false`);
 }
 
 function getEnvVar(name: string): string {

@@ -122,14 +122,14 @@ describe("production configuration validation", () => {
     const mockProductionEnvironment: NodeJS.ProcessEnv = {
       ...validProductionEnvironment,
       PAYMENT_MODE: "mock",
-      ALLOW_MOCK_PAYMENTS_IN_PRODUCTION: "true",
+      ALLOW_PRODUCTION_MOCK_PAYMENTS: "true",
       MPESA_ENVIRONMENT: undefined,
     };
 
     expect(() =>
       validateProductionEnvironment("production", {
         ...mockProductionEnvironment,
-        ALLOW_MOCK_PAYMENTS_IN_PRODUCTION: "false",
+        ALLOW_PRODUCTION_MOCK_PAYMENTS: "false",
       }),
     ).toThrow("PAYMENT_MODE must be explicitly set to live");
 
@@ -137,6 +137,12 @@ describe("production configuration validation", () => {
       validateProductionEnvironment("production", mockProductionEnvironment),
     ).not.toThrow();
     expect(getMpesaConfiguration("mock", "production", mockProductionEnvironment)).toBeNull();
+  });
+
+  it("supports the previous production mock override name", () => {
+    expect(
+      getAllowMockPaymentsInProduction({ ALLOW_MOCK_PAYMENTS_IN_PRODUCTION: "true" }),
+    ).toBe(true);
   });
 
   it("does not apply production restrictions to explicit development and test environments", () => {
@@ -170,10 +176,10 @@ describe("production configuration validation", () => {
 
   it("defaults the production mock override off and accepts only true or false", () => {
     expect(getAllowMockPaymentsInProduction({})).toBe(false);
-    expect(getAllowMockPaymentsInProduction({ ALLOW_MOCK_PAYMENTS_IN_PRODUCTION: "true" })).toBe(true);
-    expect(getAllowMockPaymentsInProduction({ ALLOW_MOCK_PAYMENTS_IN_PRODUCTION: "FALSE" })).toBe(false);
+    expect(getAllowMockPaymentsInProduction({ ALLOW_PRODUCTION_MOCK_PAYMENTS: "true" })).toBe(true);
+    expect(getAllowMockPaymentsInProduction({ ALLOW_PRODUCTION_MOCK_PAYMENTS: "FALSE" })).toBe(false);
     expect(() =>
-      getAllowMockPaymentsInProduction({ ALLOW_MOCK_PAYMENTS_IN_PRODUCTION: "yes" }),
-    ).toThrow("ALLOW_MOCK_PAYMENTS_IN_PRODUCTION must be either true or false");
+      getAllowMockPaymentsInProduction({ ALLOW_PRODUCTION_MOCK_PAYMENTS: "yes" }),
+    ).toThrow("ALLOW_PRODUCTION_MOCK_PAYMENTS must be either true or false");
   });
 });
