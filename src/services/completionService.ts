@@ -3,7 +3,10 @@ import { prisma } from "../db";
 import type { PrismaTransactionClient } from "../db";
 import { AppError } from "../errors/AppError";
 import { CurrentUser, verifyTripParticipation } from "./authorizationService";
-import { releaseDriverFundsForTripStatus } from "./walletService";
+import {
+  releaseDriverFundsForAdminForceCompletionTx,
+  releaseDriverFundsForTripStatus,
+} from "./walletService";
 import { toCents, type MoneyValue } from "../lib/money";
 
 const COMPLETION_TRIP_INCLUDE: Prisma.TripInclude = {
@@ -52,6 +55,53 @@ function getConfirmationField(role: UserRole) {
   };
 }
 
+async function assertCompletionRequirements(
+  tx: PrismaTransactionClient,
+  trip: { id: string; bookingAmount: MoneyValue },
+) {
+  const deliveryInspection = await tx.inspection.findUnique({
+    where: { tripId_type: { tripId: trip.id, type: "DELIVERY" } },
+  });
+  if (!deliveryInspection) {
+    throw new AppError("Completion requires a delivery inspection record", 400);
+  }
+
+  const dispute = await tx.dispute.findUnique({ where: { tripId: trip.id } });
+  if (
+    dispute &&
+    (dispute.status === DisputeStatus.OPEN || dispute.status === DisputeStatus.UNDER_REVIEW)
+  ) {
+    throw new AppError("Completion is held while this trip has an active dispute", 409);
+  }
+
+  const pendingRefund = await tx.refund.findFirst({
+    where: {
+      tripId: trip.id,
+      status: { in: [RefundStatus.PENDING, RefundStatus.COMPLETED, RefundStatus.TIMEOUT] },
+    },
+  });
+  if (pendingRefund) {
+    throw new AppError("Completion is held while a refund is pending, timed out, or completed", 409);
+  }
+
+  const payment = await tx.payment.findUnique({ where: { tripId: trip.id } });
+  if (
+    !payment ||
+    payment.status !== PaymentStatus.CONFIRMED ||
+    toMinorUnits(payment.amount) !== toMinorUnits(trip.bookingAmount)
+  ) {
+    throw new AppError("Completion requires a fully confirmed customer payment", 400);
+  }
+
+  const wallet = await tx.tripWallet.findUnique({ where: { tripId: trip.id } });
+  if (!wallet || wallet.releaseAccountingVersion !== 2) {
+    throw new AppError("This trip has legacy wallet accounting and requires reconciliation before completion", 409);
+  }
+  if (wallet.fuelAccountingStatus !== "RESTRICTED") {
+    throw new AppError("Fuel allocation accounting requires reconciliation before completion", 409);
+  }
+}
+
 export async function confirmTripCompletionTx(
   tx: PrismaTransactionClient,
   tripId: string,
@@ -97,47 +147,7 @@ export async function confirmTripCompletionTx(
     throw new AppError("The driver confirmation must be made by the assigned driver", 403);
   }
 
-  const deliveryInspection = await tx.inspection.findUnique({
-    where: { tripId_type: { tripId, type: "DELIVERY" } },
-  });
-  if (!deliveryInspection) {
-    throw new AppError("Completion requires a delivery inspection record", 400);
-  }
-
-  const dispute = await tx.dispute.findUnique({ where: { tripId } });
-  if (
-    dispute &&
-    (dispute.status === DisputeStatus.OPEN || dispute.status === DisputeStatus.UNDER_REVIEW)
-  ) {
-    throw new AppError("Completion is held while this trip has an active dispute", 409);
-  }
-
-  const pendingRefund = await tx.refund.findFirst({
-    where: {
-      tripId,
-      status: { in: [RefundStatus.PENDING, RefundStatus.COMPLETED, RefundStatus.TIMEOUT] },
-    },
-  });
-  if (pendingRefund) {
-    throw new AppError("Completion is held while a refund is pending, timed out, or completed", 409);
-  }
-
-  const payment = await tx.payment.findUnique({ where: { tripId } });
-  if (
-    !payment ||
-    payment.status !== PaymentStatus.CONFIRMED ||
-    toMinorUnits(payment.amount) !== toMinorUnits(trip.bookingAmount)
-  ) {
-    throw new AppError("Completion requires a fully confirmed customer payment", 400);
-  }
-
-  const wallet = await tx.tripWallet.findUnique({ where: { tripId } });
-  if (!wallet || wallet.releaseAccountingVersion !== 2) {
-    throw new AppError("This trip has legacy wallet accounting and requires reconciliation before completion", 409);
-  }
-  if (wallet.fuelAccountingStatus !== "RESTRICTED") {
-    throw new AppError("Fuel allocation accounting requires reconciliation before completion", 409);
-  }
+  await assertCompletionRequirements(tx, trip);
 
   if (!alreadyConfirmedByCurrentUser) {
     const update = await tx.trip.updateMany({
@@ -199,6 +209,55 @@ export async function confirmTripCompletionTx(
 
   await releaseDriverFundsForTripStatus(tx, completedTrip);
   return hideTripLicensePhotoFromNonDriver(completedTrip, currentUser);
+}
+
+export async function forceCompleteTripTx(
+  tx: PrismaTransactionClient,
+  tripId: string,
+  currentUser: CurrentUser,
+) {
+  if (currentUser.role !== UserRole.ADMIN) {
+    throw new AppError("Only admins may force-complete a trip", 403);
+  }
+
+  const trip = await tx.trip.findUnique({ where: { id: tripId } });
+  if (!trip) {
+    throw new AppError("Trip not found", 404);
+  }
+  if (trip.status !== TripStatus.DELIVERED) {
+    throw new AppError("Force completion is only allowed for delivered trips", 409);
+  }
+
+  const pendingCancellation = await tx.cancellation.findUnique({
+    where: { pendingTripId: tripId },
+    select: { id: true },
+  });
+  if (pendingCancellation) {
+    throw new AppError("Trip is pending cancellation review", 409);
+  }
+
+  await assertCompletionRequirements(tx, trip);
+
+  const completionUpdate = await tx.trip.updateMany({
+    where: { id: tripId, status: TripStatus.DELIVERED },
+    data: { status: TripStatus.COMPLETED },
+  });
+  if (completionUpdate.count !== 1) {
+    throw new AppError("Trip changed while applying force completion; refresh and retry", 409);
+  }
+
+  await tx.transportRequest.update({
+    where: { id: trip.transportRequestId },
+    data: { status: TripStatus.COMPLETED },
+  });
+
+  const completedTrip = await getTripForCompletionResponse(tx, tripId);
+  if (!completedTrip) {
+    throw new AppError("Trip not found after force completion", 404);
+  }
+
+  const driverRelease = await releaseDriverFundsForAdminForceCompletionTx(tx, completedTrip, currentUser);
+  return { trip: completedTrip, driverRelease };
 }
 
 export async function confirmTripCompletion(tripId: string, currentUser: CurrentUser) {

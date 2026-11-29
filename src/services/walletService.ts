@@ -196,6 +196,7 @@ async function releaseDriverFundsTx(
     driverAmountRemaining: MoneyValue;
   },
   allowPartialRelease = true,
+  requireIndependentConfirmations = true,
 ) {
   const eligibleStatuses: TripStatus[] = [TripStatus.TRIP_ACTIVE, TripStatus.COMPLETED];
   if (!eligibleStatuses.includes(currentTrip.status)) {
@@ -302,7 +303,7 @@ async function releaseDriverFundsTx(
     throw new AppError("Driver funds are held while a refund is pending or completed", 409);
   }
 
-  if (currentTrip.status === TripStatus.COMPLETED) {
+  if (currentTrip.status === TripStatus.COMPLETED && requireIndependentConfirmations) {
     const confirmations = await tx.trip.findUnique({
       where: { id: currentTrip.id },
       select: {
@@ -462,10 +463,34 @@ export async function releaseDriverFundsForTripStatus(
   return releaseDriverFundsTx(tx, trip, true);
 }
 
+export async function releaseDriverFundsForAdminForceCompletionTx(
+  tx: PrismaTransactionClient,
+  trip: {
+    id: string;
+    driverId: string;
+    status: TripStatus;
+    driverFee: MoneyValue;
+    bookingAmount: MoneyValue;
+    driverAmountReleased: MoneyValue;
+    driverAmountRemaining: MoneyValue;
+  },
+  currentUser: CurrentUser,
+) {
+  if (currentUser.role !== UserRole.ADMIN) {
+    throw new AppError("Forbidden", 403);
+  }
+  if (trip.status !== TripStatus.COMPLETED) {
+    throw new AppError("Force-completion release requires a completed trip", 400);
+  }
+
+  return releaseDriverFundsTx(tx, trip, false, false);
+}
+
 export default {
   initializeTripWallet,
   initializeTripWalletTx,
   getTripWallet,
   releaseDriverFunds,
   releaseDriverFundsForTripStatus,
+  releaseDriverFundsForAdminForceCompletionTx,
 };

@@ -1,4 +1,4 @@
-import { apiGet, apiPatch } from "./api";
+import { apiGet, apiPatch, apiPost } from "./api";
 import { User } from "../types/auth";
 import { Trip, Payment, Dispute, TransportRequestQuote } from "../types/customer";
 
@@ -62,6 +62,29 @@ export function getTrip(tripId: string) {
       } | null;
     };
   }>(`/api/admin/trips/${tripId}`);
+}
+
+export type ForceResolveAction = "FORCE_COMPLETE" | "FORCE_CANCEL";
+
+export interface ForceResolveResult {
+  action: ForceResolveAction;
+  trip: Trip;
+  driverRelease?: { amount: number; type: string };
+  cancellation: unknown | null;
+  refund: {
+    id: string;
+    amount: number;
+    status: string;
+    mpesaPayoutStatus: string;
+  } | null;
+  payout: { status: string; error: string | null } | null;
+}
+
+export function forceResolveTrip(
+  tripId: string,
+  body: { action: ForceResolveAction; reason: string },
+) {
+  return apiPost<{ data: ForceResolveResult }>(`/api/admin/trips/${tripId}/force-resolve`, body);
 }
 
 export function listPayments(params: { status?: string; search?: string } = {}) {

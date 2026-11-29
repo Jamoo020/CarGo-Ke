@@ -1,8 +1,11 @@
 import { DisputeStatus, PaymentStatus, RefundStatus, TripStatus, UserRole } from "@prisma/client";
 import { prisma } from "../db";
 import { verifyTripParticipation } from "./authorizationService";
-import { releaseDriverFundsForTripStatus } from "./walletService";
-import { confirmTripCompletion, confirmTripCompletionTx } from "./completionService";
+import {
+  releaseDriverFundsForAdminForceCompletionTx,
+  releaseDriverFundsForTripStatus,
+} from "./walletService";
+import { confirmTripCompletion, confirmTripCompletionTx, forceCompleteTripTx } from "./completionService";
 
 jest.mock("../db", () => ({
   prisma: {
@@ -16,13 +19,16 @@ jest.mock("./authorizationService", () => ({
 
 jest.mock("./walletService", () => ({
   releaseDriverFundsForTripStatus: jest.fn(),
+  releaseDriverFundsForAdminForceCompletionTx: jest.fn(),
 }));
 
 const mockedPrisma = prisma as jest.Mocked<typeof prisma>;
 const mockedVerifyTrip = verifyTripParticipation as jest.Mock;
 const mockedRelease = releaseDriverFundsForTripStatus as jest.Mock;
+const mockedAdminRelease = releaseDriverFundsForAdminForceCompletionTx as jest.Mock;
 const driver = { userId: "driver-user", role: UserRole.DRIVER };
 const customer = { userId: "customer-user", role: UserRole.CUSTOMER };
+const admin = { userId: "admin-user", role: UserRole.ADMIN };
 
 function setupCompletionHarness(options: {
   status?: TripStatus;
@@ -101,6 +107,7 @@ function setupCompletionHarness(options: {
   mockedRelease.mockImplementation(async () => {
     if (options.failRelease) throw new Error("release failed");
   });
+  mockedAdminRelease.mockImplementation(async () => ({ amount: 560, type: "DRIVER_FINAL_RELEASE" }));
 
   return { state, tx };
 }
@@ -182,6 +189,31 @@ describe("independent trip completion confirmations", () => {
       confirmTripCompletionTx(harness.tx as never, "trip-1", driver),
     ).rejects.toMatchObject({ statusCode: 409 });
     expect(mockedRelease).not.toHaveBeenCalled();
+  });
+
+  it("force-completes a delivered trip without fabricating either party's confirmation", async () => {
+    const harness = setupCompletionHarness();
+
+    const result = await forceCompleteTripTx(harness.tx as never, "trip-1", admin);
+
+    expect(result.trip.status).toBe(TripStatus.COMPLETED);
+    expect(harness.state.driverCompletionConfirmedById).toBeNull();
+    expect(harness.state.customerCompletionConfirmedById).toBeNull();
+    expect(mockedAdminRelease).toHaveBeenCalledTimes(1);
+    expect(mockedRelease).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["active dispute", { disputeStatus: DisputeStatus.OPEN }],
+    ["missing delivery inspection", { hasDeliveryInspection: false }],
+    ["unpaid", { paymentStatus: PaymentStatus.PENDING }],
+  ])("does not force-complete when %s", async (_label, options) => {
+    const harness = setupCompletionHarness(options);
+
+    await expect(
+      forceCompleteTripTx(harness.tx as never, "trip-1", admin),
+    ).rejects.toBeTruthy();
+    expect(mockedAdminRelease).not.toHaveBeenCalled();
   });
 
   it("rolls back a confirmation if the final release transaction fails", async () => {

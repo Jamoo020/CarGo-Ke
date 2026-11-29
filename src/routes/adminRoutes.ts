@@ -13,6 +13,7 @@ import {
   getTripController,
   getTripLedgerController,
   getUserController,
+  forceResolveTripController,
   listAuditLogsController,
   listDriversController,
   listPaymentsController,
@@ -44,6 +45,11 @@ router.patch("/drivers/:driverId/reactivate", requireAdminCapability(ADMIN_CAPAB
 
 router.get("/trips", requireAdminCapability(ADMIN_CAPABILITIES.TRIP_OVERSIGHT), listTripsController);
 router.get("/trips/:tripId", requireAdminCapability(ADMIN_CAPABILITIES.TRIP_OVERSIGHT), getTripController);
+router.post(
+  "/trips/:tripId/force-resolve",
+  requireAdminCapability(ADMIN_CAPABILITIES.TRIP_OVERSIGHT),
+  forceResolveTripController,
+);
 router.get(
   "/trips/:tripId/ledger",
   requireAdminCapability(ADMIN_CAPABILITIES.WALLET_OVERSIGHT),

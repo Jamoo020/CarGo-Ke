@@ -26,6 +26,7 @@ import {
 import { getDisputeById, updateDispute } from "../services/disputeService";
 import { AccountStatus } from "@prisma/client";
 import { disconnectUserSockets } from "../socket";
+import { forceResolveTrip } from "../services/adminForceResolveService";
 
 export async function listUsersController(req: AuthRequest, res: Response, next: NextFunction) {
   try {
@@ -151,6 +152,16 @@ export async function getTripController(req: AuthRequest, res: Response, next: N
     if (!req.user) throw new AppError("Unauthorized", 401);
     const trip = await getTripAdmin(req.params.tripId, req.user);
     res.status(200).json({ data: trip });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function forceResolveTripController(req: AuthRequest, res: Response, next: NextFunction) {
+  try {
+    if (!req.user) throw new AppError("Unauthorized", 401);
+    const result = await forceResolveTrip(req.params.tripId, req.body, req.user);
+    res.status(result.payout?.error ? 202 : 200).json({ data: result });
   } catch (error) {
     next(error);
   }

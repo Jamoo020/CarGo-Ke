@@ -1,14 +1,16 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import TripDetailPage from "../pages/admin/TripDetailPage";
 
-const { mockGetTrip, mockListTripInspections } = vi.hoisted(() => ({
+const { mockForceResolveTrip, mockGetTrip, mockListTripInspections } = vi.hoisted(() => ({
+  mockForceResolveTrip: vi.fn(),
   mockGetTrip: vi.fn(),
   mockListTripInspections: vi.fn(),
 }));
 
 vi.mock("../lib/admin", () => ({
+  forceResolveTrip: mockForceResolveTrip,
   getTrip: mockGetTrip,
 }));
 
@@ -19,6 +21,69 @@ vi.mock("../lib/driver", () => ({
 describe("admin trip detail", () => {
   afterEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("requires a reason and explicit confirmation before force-completing a delivered trip", async () => {
+    const deliveredTrip = {
+      id: "trip-force",
+      status: "DELIVERED",
+      bookingAmount: 1000,
+      driverFee: 800,
+      driverAmountReleased: 240,
+      driverAmountRemaining: 560,
+      tripWallet: {
+        driverCompensationReleased: 240,
+        driverCompensationRemaining: 560,
+        releaseAccountingVersion: 2,
+        fuelAccountingStatus: "RESTRICTED",
+      },
+      refundAmount: 0,
+      createdAt: "2026-10-12T00:00:00.000Z",
+      updatedAt: "2026-10-12T00:00:00.000Z",
+    };
+    const completedTrip = { ...deliveredTrip, status: "COMPLETED" };
+    mockGetTrip
+      .mockResolvedValueOnce({ data: deliveredTrip })
+      .mockResolvedValueOnce({ data: completedTrip });
+    mockListTripInspections.mockResolvedValue({ data: [] });
+    mockForceResolveTrip.mockResolvedValue({
+      data: {
+        action: "FORCE_COMPLETE",
+        trip: completedTrip,
+        driverRelease: { amount: 560, type: "DRIVER_FINAL_RELEASE" },
+        cancellation: null,
+        refund: null,
+        payout: null,
+      },
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/admin/trips/trip-force"]}>
+        <Routes>
+          <Route path="/admin/trips/:tripId" element={<TripDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Force Resolve" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    const submit = screen.getByRole("button", { name: "Confirm force resolve" });
+    expect(submit).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Reason (required)"), {
+      target: { value: "Customer is unresponsive after delivery" },
+    });
+    fireEvent.click(screen.getByLabelText(/I understand this action is audited/));
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Trip force-completed. KSh 560 was credited",
+    );
+    expect(mockForceResolveTrip).toHaveBeenCalledWith("trip-force", {
+      action: "FORCE_COMPLETE",
+      reason: "Customer is unresponsive after delivery",
+    });
   });
 
   it("loads and displays trip inspection records in the admin detail view", async () => {
