@@ -17,6 +17,7 @@ jest.mock("../config", () => ({
   config: {
     environment: "test",
     paymentMode: "mock",
+    allowMockPaymentsInProduction: false,
     paymentProviderCurrency: "KES",
     mpesa: null,
   },
@@ -49,7 +50,7 @@ describe("mock M-Pesa payment flow", () => {
     config.paymentMode = "mock";
   });
 
-  it("initiates STK, verifies the simulated callback by status query, and books with the rounded provider amount", async () => {
+  it("supports mock STK simulation in explicitly enabled production staging mode", async () => {
     const trip = {
       id: "trip-1",
       customerId: "customer-1",
@@ -149,6 +150,8 @@ describe("mock M-Pesa payment flow", () => {
     expect(created.attempt.mpesaInitiationStatus).toBe(MpesaInitiationStatus.SUBMITTED);
 
     const statusQuery = jest.spyOn(darajaClient, "queryStkPushStatus");
+    config.environment = "production";
+    config.allowMockPaymentsInProduction = true;
     const confirmedPayment = await simulateMockMpesaSuccess(created.payment.id, {
       userId: "customer-1",
       role: UserRole.CUSTOMER,

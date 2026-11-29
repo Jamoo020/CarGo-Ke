@@ -386,7 +386,11 @@ function getStkMetadataValue(metadata: unknown, name: string): unknown {
 async function processMpesaCallback(payload: unknown, allowMock: boolean) {
   if (
     config.paymentMode !== "live" &&
-    !(allowMock && config.paymentMode === "mock" && config.environment !== "production")
+    !(
+      allowMock &&
+      config.paymentMode === "mock" &&
+      (config.environment !== "production" || config.allowMockPaymentsInProduction)
+    )
   ) {
     throw new AppError("Daraja callbacks are disabled in mock payment mode", 403);
   }
@@ -530,8 +534,11 @@ export async function handleMpesaCallback(payload: unknown) {
 }
 
 export async function simulateMockMpesaSuccess(paymentId: string, currentUser: CurrentUser) {
-  if (config.paymentMode !== "mock" || config.environment === "production") {
-    throw new AppError("Mock M-Pesa simulation is only available outside production in mock mode", 403);
+  if (
+    config.paymentMode !== "mock" ||
+    (config.environment === "production" && !config.allowMockPaymentsInProduction)
+  ) {
+    throw new AppError("Mock M-Pesa simulation is disabled in production unless explicitly enabled", 403);
   }
 
   const payment = await getPayment(paymentId, currentUser);
@@ -783,9 +790,12 @@ export async function confirmTripPayment(
   payload: { providerReference: string; providerCallbackReference?: string },
   currentUser: CurrentUser,
 ) {
-  if (config.environment === "production" || config.paymentMode !== "mock") {
+  if (
+    config.paymentMode !== "mock" ||
+    (config.environment === "production" && !config.allowMockPaymentsInProduction)
+  ) {
     throw new AppError(
-      "Manual payment confirmation is available only in explicitly enabled mock mode outside production",
+      "Manual payment confirmation is disabled in production unless mock payments are explicitly enabled",
       403,
     );
   }

@@ -47,6 +47,21 @@ export function getMpesaLiveWithdrawalsEnabled(env: NodeJS.ProcessEnv = process.
   throw new Error(`${name} must be either true or false`);
 }
 
+export function getAllowMockPaymentsInProduction(env: NodeJS.ProcessEnv = process.env): boolean {
+  const name = "ALLOW_MOCK_PAYMENTS_IN_PRODUCTION";
+  const value = env[name];
+  if (value === undefined) {
+    return false;
+  }
+  if (value.toLowerCase() === "true") {
+    return true;
+  }
+  if (value.toLowerCase() === "false") {
+    return false;
+  }
+  throw new Error(`${name} must be either true or false`);
+}
+
 function getEnvVar(name: string): string {
   const value = process.env[name];
   if (!value || !value.trim()) {
@@ -93,7 +108,11 @@ function getSocketAllowedOrigins(
   return DEFAULT_SOCKET_ALLOWED_ORIGINS;
 }
 
-function getPaymentMode(environment: RuntimeEnvironment, env: NodeJS.ProcessEnv): PaymentMode {
+function getPaymentMode(
+  environment: RuntimeEnvironment,
+  env: NodeJS.ProcessEnv,
+  allowMockPaymentsInProduction: boolean,
+): PaymentMode {
   const configuredMode = env.PAYMENT_MODE;
   if (!configuredMode && environment === "production") {
     throw new Error("PAYMENT_MODE must be explicitly set to live in production");
@@ -103,7 +122,11 @@ function getPaymentMode(environment: RuntimeEnvironment, env: NodeJS.ProcessEnv)
   if (paymentMode !== "live" && paymentMode !== "mock") {
     throw new Error("PAYMENT_MODE must be either live or mock");
   }
-  if (environment === "production" && paymentMode !== "live") {
+  if (
+    environment === "production" &&
+    paymentMode !== "live" &&
+    !(paymentMode === "mock" && allowMockPaymentsInProduction)
+  ) {
     throw new Error("Mock payment mode is not allowed in production");
   }
 
@@ -117,6 +140,7 @@ export interface AppConfig {
   environment: RuntimeEnvironment;
   socketAllowedOrigins: string[];
   paymentMode: PaymentMode;
+  allowMockPaymentsInProduction: boolean;
   paymentProviderCurrency: string;
   mpesaLiveRefundsEnabled: boolean;
   mpesaLiveWithdrawalsEnabled: boolean;
@@ -220,7 +244,11 @@ export function validateProductionEnvironment(
     throw new Error("JWT_SECRET must be configured with at least 32 characters in production");
   }
 
-  if (env.PAYMENT_MODE !== "live") {
+  const allowMockPaymentsInProduction = getAllowMockPaymentsInProduction(env);
+  if (
+    env.PAYMENT_MODE !== "live" &&
+    !(env.PAYMENT_MODE === "mock" && allowMockPaymentsInProduction)
+  ) {
     throw new Error("PAYMENT_MODE must be explicitly set to live in production");
   }
 
@@ -251,11 +279,14 @@ export function validateProductionEnvironment(
     throw new Error("PAYMENT_WEBHOOK_SECRET must be configured with at least 32 characters in production");
   }
 
-  getMpesaConfiguration("live", environment, env);
+  if (env.PAYMENT_MODE === "live") {
+    getMpesaConfiguration("live", environment, env);
+  }
 }
 
 const environment = getRuntimeEnvironment();
-const paymentMode = getPaymentMode(environment, process.env);
+const allowMockPaymentsInProduction = getAllowMockPaymentsInProduction(process.env);
+const paymentMode = getPaymentMode(environment, process.env, allowMockPaymentsInProduction);
 
 export const config: AppConfig = {
   port: Number(getOptionalEnvVar("PORT", "4000")),
@@ -264,6 +295,7 @@ export const config: AppConfig = {
   environment,
   socketAllowedOrigins: getSocketAllowedOrigins(environment),
   paymentMode,
+  allowMockPaymentsInProduction,
   paymentProviderCurrency: getOptionalEnvVar("PAYMENT_PROVIDER_CURRENCY", "KES").trim().toUpperCase(),
   mpesaLiveRefundsEnabled: getMpesaLiveRefundsEnabled(process.env),
   mpesaLiveWithdrawalsEnabled: getMpesaLiveWithdrawalsEnabled(process.env),
