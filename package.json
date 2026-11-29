@@ -8,7 +8,7 @@
     "node": ">=20.0.0"
   },
   "scripts": {
-    "build:backend": "tsc -p tsconfig.build.json",
+    "build:backend": "npm install --include=dev && tsc -p tsconfig.build.json",
     "build:frontend": "npm --prefix frontend ci && npm --prefix frontend run build",
     "build": "npm run build:backend && npm run build:frontend",
     "test": "jest --runInBand",
