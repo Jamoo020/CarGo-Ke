@@ -2,7 +2,7 @@
 
 **Date**: January 21, 2025  
 **Status**: ✅ **COMPLETE** - Backend validated, frontend fix applied  
-**Test Command**: `npx ts-node tests/test-approved-driver-complete.ts`
+**Test Command**: `npx ts-node scripts/manual-tests/test-approved-driver-complete.ts`
 
 ---
 
@@ -101,9 +101,9 @@ The `canQuote` variable is set to `false` when the backend returns a 403 error f
 - **Status**: ✅ Built successfully
 
 ### Test Infrastructure
-- **File**: `tests/test-approved-driver-complete.ts` (NEW)
+- **File**: `scripts/manual-tests/test-approved-driver-complete.ts` (NEW)
 - **Purpose**: Comprehensive end-to-end test of approved driver workflow
-- **Usage**: `npx ts-node tests/test-approved-driver-complete.ts`
+- **Usage**: `npx ts-node scripts/manual-tests/test-approved-driver-complete.ts`
 - **Status**: ✅ PASSING
 
 ---
@@ -237,4 +237,4 @@ Refer to:
 - Backend logic: [src/services/quoteService.ts](src/services/quoteService.ts) (search for `getDriverForCurrentUser`)
 - Frontend auth: [frontend/src/lib/auth.ts](frontend/src/lib/auth.ts)
 - Admin approval: [src/services/adminService.ts](src/services/adminService.ts) (search for `approveDriverAdmin`)
-- Test infrastructure: [tests/test-approved-driver-complete.ts](tests/test-approved-driver-complete.ts)
+- Test infrastructure: [scripts/manual-tests/test-approved-driver-complete.ts](../scripts/manual-tests/test-approved-driver-complete.ts)

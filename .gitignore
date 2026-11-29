@@ -21,3 +21,4 @@ manual-trip-advance.js
 test-curl-upload.js
 test-inspection-flow.js
 test-inspection-improved.js
+jest-results.json
