@@ -9,7 +9,7 @@
   },
   "scripts": {
     "build:backend": "npm install --include=dev && tsc -p tsconfig.build.json",
-    "build:frontend": "npm --prefix frontend ci && npm --prefix frontend run build",
+    "build:frontend": "npm --prefix frontend ci --include=dev && npm --prefix frontend run build",
     "build": "npm run build:backend && npm run build:frontend",
     "test": "jest --runInBand",
     "prisma:generate": "prisma generate",
