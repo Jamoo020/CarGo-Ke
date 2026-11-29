@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { listUsers } from "../../lib/admin";
-import { UserRole, AccountStatus } from "../../types/auth";
 import { formatStatus } from "../../lib/presentation";
 
 export default function UsersPage() {

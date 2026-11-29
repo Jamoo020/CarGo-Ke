@@ -1,12 +1,10 @@
 import fs from "fs";
 import path from "path";
-import { prisma } from "../db";
 import { UserRole } from "@prisma/client";
 import { FileData, storageService, StoredFile } from "./storageService";
 import { AppError } from "../errors/AppError";
 import { CurrentUser, verifyTripParticipation } from "./authorizationService";
 import { assertAdminCapability, ADMIN_CAPABILITIES } from "./adminService";
-import { Express } from "express";
 
 const TRIP_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const INSPECTION_FILE_NAME_PATTERN = /^[0-9a-f]{32}\.(?:jpg|png|webp)$/;

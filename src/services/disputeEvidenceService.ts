@@ -1,8 +1,6 @@
 import { DisputeStatus, Prisma, UserRole } from "@prisma/client";
 import path from "path";
-import { Express } from "express";
 import { prisma } from "../db";
-import type { PrismaTransactionClient } from "../db";
 import { AppError } from "../errors/AppError";
 import { CurrentUser, verifyTripParticipation } from "./authorizationService";
 import { ADMIN_CAPABILITIES, assertAdminCapability } from "./adminService";

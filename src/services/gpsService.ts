@@ -1,6 +1,6 @@
 import { prisma } from "../db";
 import { AppError } from "../errors/AppError";
-import { Prisma, TripStatus, UserRole } from "@prisma/client";
+import { TripStatus, UserRole } from "@prisma/client";
 import { CurrentUser, getDriverForCurrentUser, verifyTripParticipation } from "./authorizationService";
 
 interface CreateGpsLocationPayload {

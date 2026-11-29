@@ -1,7 +1,7 @@
 import { prisma } from "../db";
 import type { PrismaTransactionClient } from "../db";
 import { AppError } from "../errors/AppError";
-import { TripStatus, UserRole } from "@prisma/client";
+import { UserRole } from "@prisma/client";
 
 export interface CurrentUser {
   userId: string;

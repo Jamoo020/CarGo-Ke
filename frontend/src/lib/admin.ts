@@ -1,6 +1,6 @@
 import { apiGet, apiPatch, apiPost } from "./api";
 import { User } from "../types/auth";
-import { Trip, Payment, Dispute, TransportRequestQuote } from "../types/customer";
+import { Trip, Payment, Dispute } from "../types/customer";
 
 export function listUsers(params: { search?: string; role?: string; accountStatus?: string } = {}) {
   const qs = new URLSearchParams();

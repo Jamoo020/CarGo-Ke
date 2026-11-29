@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import Map from "../components/map/Map";
-import TripStatusTimeline from "../components/trips/TripStatusTimeline";
 import TripInspectionCard from "../components/trips/TripInspectionCard";
 import {
   formatDateTime,
@@ -12,14 +11,13 @@ import {
   formatStatus,
   formatVehicle,
 } from "../lib/presentation";
-import TripActionCard from "../components/trips/TripActionCard";
 import {
   subscribeTripTracking,
   unsubscribeTripTracking,
   onDriverLocationUpdate,
   DriverLocation,
 } from "../lib/socket";
-import { getTrip, getTripPayment, confirmPayment, confirmTripCompletion } from "../lib/customer";
+import { getTrip, confirmTripCompletion } from "../lib/customer";
 import { listTripInspections, transitionTrip } from "../lib/driver";
 import { Trip } from "../types/customer";
 import { getStoredRouteLocationIssue } from "../lib/routeLocation";

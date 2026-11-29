@@ -1,4 +1,3 @@
-import { Prisma } from "@prisma/client";
 import crypto from "crypto";
 import { prisma } from "../db";
 import type { PrismaTransactionClient } from "../db";

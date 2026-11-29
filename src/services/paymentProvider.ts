@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { config, getPaymentWebhookSecret } from "../config";
+import { getPaymentWebhookSecret } from "../config";
 import { AppError } from "../errors/AppError";
 
 export const PAYMENT_WEBHOOK_SIGNATURE_HEADER = "x-payment-signature";

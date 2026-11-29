@@ -7,7 +7,6 @@ import LoginPage from "../pages/LoginPage";
 import RegisterPage from "../pages/RegisterPage";
 import ProtectedRoute from "../components/guard/ProtectedRoute";
 import RoleRoute from "../components/guard/RoleRoute";
-import AccountSettingsPage from "../pages/AccountSettingsPage";
 import { clearToken } from "../lib/storage";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 

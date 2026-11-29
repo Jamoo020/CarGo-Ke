@@ -1,12 +1,10 @@
 import { apiGet, apiPost } from "./api";
 import {
-  TransportRequest,
   TransportRequestCreatePayload,
   TransportRequestDetailResponse,
   TransportRequestQueryResponse,
   TransportRequestQuote,
   TransportRequestQuoteListResponse,
-  Trip,
   TripQueryResponse,
   TripDetailResponse,
   PaymentAttemptCreationResponse,

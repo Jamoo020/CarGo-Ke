@@ -1,7 +1,6 @@
 import {
   DisputeResolutionType,
   DisputeStatus,
-  Prisma,
   RefundStatus,
   UserRole,
 } from "@prisma/client";

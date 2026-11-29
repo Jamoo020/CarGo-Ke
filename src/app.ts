@@ -43,7 +43,6 @@ app.use((req, res, next) => {
 app.use((req, res, next) => {
   const contentType = req.get("content-type") || "";
   if (contentType.includes("multipart/form-data")) {
-    console.log(`[DEBUG] Skipping JSON parser for multipart: ${req.method} ${req.path}`);
     return next();
   }
   express.json({
@@ -51,18 +50,6 @@ app.use((req, res, next) => {
       (req as any).rawBody = buf.toString("utf8");
     },
   })(req, res, next);
-});
-// Temporary debug middleware: log transport-requests incoming calls and auth header presence
-app.use((req, _res, next) => {
-  try {
-    if (req.path && req.path.startsWith("/api/transport-requests")) {
-      const hasAuth = Boolean(req.headers.authorization);
-      console.log(`[DEBUG] Incoming ${req.method} ${req.path} - Authorization present: ${hasAuth}`);
-    }
-  } catch (e) {
-    // ignore
-  }
-  next();
 });
 app.use("/api/auth", authRoutes);
 app.use("/api/users", usersRoutes);

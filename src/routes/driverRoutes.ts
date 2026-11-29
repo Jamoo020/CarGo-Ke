@@ -1,7 +1,6 @@
 import { randomBytes } from "crypto";
 import { UserRole } from "@prisma/client";
 import { ErrorRequestHandler, Request, RequestHandler, Router } from "express";
-import type { Express } from "express";
 import multer from "multer";
 import { AppError } from "../errors/AppError";
 import { authenticate, authorize } from "../middleware/authMiddleware";

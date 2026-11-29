@@ -1,6 +1,5 @@
 import { DriverVerificationStatus, UserRole } from "@prisma/client";
 import path from "path";
-import type { Express } from "express";
 import { prisma } from "../db";
 import { AppError } from "../errors/AppError";
 import { assertAdminCapability, ADMIN_CAPABILITIES, AdminActor } from "./adminService";

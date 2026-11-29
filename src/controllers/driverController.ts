@@ -1,5 +1,4 @@
 import { NextFunction, Response } from "express";
-import type { Express } from "express";
 import { AppError } from "../errors/AppError";
 import { AuthRequest } from "../middleware/authMiddleware";
 import {

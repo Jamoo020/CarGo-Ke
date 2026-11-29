@@ -1,7 +1,6 @@
 import {
   LedgerDirection,
   LedgerEventType,
-  Prisma,
   PaymentStatus,
   TripStatus,
   UserRole,

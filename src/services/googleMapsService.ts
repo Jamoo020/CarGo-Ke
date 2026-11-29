@@ -1,4 +1,3 @@
-import { config } from "../config";
 import { AppError } from "../errors/AppError";
 
 interface RouteCalculationInput {
