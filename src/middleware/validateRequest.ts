@@ -77,9 +77,18 @@ export function validateTransportRequestCreation(req: Request, res: Response, ne
   ) {
     return next(new AppError("Verified pickup and destination addresses and coordinates are required", 400));
   }
-  if (/approximate city centre/i.test(pickupAddress) || /approximate city centre/i.test(destinationAddress)) {
+  const normalizedPickupAddress = pickupAddress.trim();
+  const normalizedDestinationAddress = destinationAddress.trim();
+  if ([normalizedPickupAddress, normalizedDestinationAddress].some((address) => /^pinned location$/i.test(address))) {
+    return next(new AppError("Enter or resolve an address for both locations", 400));
+  }
+  if (/approximate city centre/i.test(normalizedPickupAddress) || /approximate city centre/i.test(normalizedDestinationAddress)) {
     return next(new AppError("Approximate development locations cannot be used for transport requests", 400));
   }
+  req.body.origin = normalizedPickupAddress;
+  req.body.pickupAddress = normalizedPickupAddress;
+  req.body.destination = normalizedDestinationAddress;
+  req.body.destinationAddress = normalizedDestinationAddress;
 
   const isInKenya = (latitude: number, longitude: number) =>
     latitude >= -5.2 && latitude <= 5.2 && longitude >= 33.5 && longitude <= 42.5;

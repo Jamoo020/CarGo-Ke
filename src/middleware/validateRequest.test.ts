@@ -48,6 +48,39 @@ describe("validateTransportRequestCreation location requirements", () => {
     } satisfies Partial<AppError>);
   });
 
+  it.each(["pickupAddress", "destinationAddress"] as const)(
+    "rejects a generic pinned placeholder in %s",
+    (field) => {
+      const next = validate({ ...validBody, [field]: " Pinned location " });
+      expect(next.mock.calls[0]?.[0]).toMatchObject({
+        message: "Enter or resolve an address for both locations",
+      } satisfies Partial<AppError>);
+    },
+  );
+
+  it("normalizes selected addresses across the legacy and address fields", () => {
+    const req = {
+      body: {
+        ...validBody,
+        origin: "Pinned location",
+        destination: "Pinned location",
+        pickupAddress: "  Mombasa, Kenya  ",
+        destinationAddress: "  Nairobi, Kenya  ",
+      },
+    } as Request;
+    const next = jest.fn();
+
+    validateTransportRequestCreation(req, {} as Response, next as NextFunction);
+
+    expect(next).toHaveBeenCalledWith();
+    expect(req.body).toMatchObject({
+      origin: "Mombasa, Kenya",
+      pickupAddress: "Mombasa, Kenya",
+      destination: "Nairobi, Kenya",
+      destinationAddress: "Nairobi, Kenya",
+    });
+  });
+
   it("requires driving route fields to be supplied together", () => {
     const next = validate({ ...validBody, distanceMeters: 1000 });
     expect(next.mock.calls[0]?.[0]).toMatchObject({

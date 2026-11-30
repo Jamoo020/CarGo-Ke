@@ -269,16 +269,22 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
       setDevMessage("Choose a pickup or destination within Kenya.");
       return;
     }
+    const fallbackAddress = searchInput.trim();
     const location: Location = {
-      address: "Pinned location",
+      address: fallbackAddress,
       latitude: lat,
       longitude: lng,
     };
-    setSelectedLocation(location);
-    setSearchInput(location.address);
+    if (fallbackAddress) {
+      setSelectedLocation(location);
+      setSearchInput(fallbackAddress);
+      onSelect(location);
+    } else {
+      setSelectedLocation(null);
+      onSelect(null);
+    }
     setMapCenter({ lat, lng });
     setDevMessage(null);
-    onSelect(location);
     const maps = (window as any).google?.maps;
     if (maps?.Geocoder) {
       new maps.Geocoder().geocode({ location: { lat, lng } }, (results: any[], status: string) => {
