@@ -30,7 +30,7 @@ const upload = multer({
   }),
   limits: {
     fileSize: 5 * 1024 * 1024,
-    files: 2,
+    files: 4,
   },
   fileFilter: (_req, file, callback) => {
     const allowedMimeTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -53,13 +53,13 @@ function getUploadedFiles(req: Request): Express.Multer.File[] {
 const validateDriverDocumentMagicBytes: RequestHandler = async (req, _res, next) => {
   try {
     const files = req.files as Record<string, Express.Multer.File[]> | undefined;
-    const licensePhoto = files?.licensePhoto?.[0];
-    const idPhoto = files?.idPhoto?.[0];
-    if (!licensePhoto || !idPhoto || getUploadedFiles(req).length !== 2) {
-      throw new AppError("Upload exactly one license photo and one ID photo", 400);
+    const licensePhotos = files?.licensePhoto ?? [];
+    const idPhotos = files?.idPhoto ?? [];
+    if (licensePhotos.length !== 2 || idPhotos.length !== 2 || getUploadedFiles(req).length !== 4) {
+      throw new AppError("Upload exactly two license photos and two ID photos", 400);
     }
     await Promise.all(
-      [licensePhoto, idPhoto].map((file) => validateMagicBytes(file.path, file.size, file.mimetype)),
+      [...licensePhotos, ...idPhotos].map((file) => validateMagicBytes(file.path, file.size, file.mimetype)),
     );
     next();
   } catch (error) {
@@ -93,8 +93,8 @@ router.post(
   authenticate,
   authorize([UserRole.DRIVER]),
   upload.fields([
-    { name: "licensePhoto", maxCount: 1 },
-    { name: "idPhoto", maxCount: 1 },
+    { name: "licensePhoto", maxCount: 2 },
+    { name: "idPhoto", maxCount: 2 },
   ]),
   validateDriverDocumentMagicBytes,
   submitDriverVerificationController,

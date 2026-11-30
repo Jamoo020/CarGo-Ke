@@ -95,8 +95,10 @@ describe("driver frontend workflows", () => {
 
   it("allows a driver to submit KYC documents and shows the pending review state", async () => {
     const user = userEvent.setup();
-    const licensePhoto = new File(["license image"], "license.jpg", { type: "image/jpeg" });
-    const idPhoto = new File(["ID image"], "national-id.jpg", { type: "image/jpeg" });
+    const licenseFront = new File(["license front"], "license-front.jpg", { type: "image/jpeg" });
+    const licenseBack = new File(["license back"], "license-back.jpg", { type: "image/jpeg" });
+    const idFront = new File(["ID front"], "national-id-front.jpg", { type: "image/jpeg" });
+    const idBack = new File(["ID back"], "national-id-back.jpg", { type: "image/jpeg" });
     mockGetMyDriverVerification.mockResolvedValue({
       data: {
         verificationStatus: "PENDING",
@@ -120,10 +122,14 @@ describe("driver frontend workflows", () => {
     await user.type(screen.getByLabelText(/license number/i), "DL-12345");
     const licenseInput = screen.getByLabelText(/license photo/i) as HTMLInputElement;
     const idInput = screen.getByLabelText(/national id photo/i) as HTMLInputElement;
-    await user.upload(licenseInput, licensePhoto);
-    await user.upload(idInput, idPhoto);
-    expect(licenseInput.files?.[0]).toBe(licensePhoto);
-    expect(idInput.files?.[0]).toBe(idPhoto);
+    await user.upload(licenseInput, [licenseFront, licenseBack]);
+    await user.upload(idInput, [idFront, idBack]);
+    expect(licenseInput.files).toHaveLength(2);
+    expect(licenseInput.files?.[0]).toBe(licenseFront);
+    expect(licenseInput.files?.[1]).toBe(licenseBack);
+    expect(idInput.files).toHaveLength(2);
+    expect(idInput.files?.[0]).toBe(idFront);
+    expect(idInput.files?.[1]).toBe(idBack);
     const form = screen.getByRole("button", { name: /submit for verification/i }).closest("form");
     fireEvent.submit(form!);
 
@@ -131,8 +137,8 @@ describe("driver frontend workflows", () => {
       expect(mockSubmitDriverVerification).toHaveBeenCalledWith({
         nationalId: "12345678",
         licenseNumber: "DL-12345",
-        licensePhoto,
-        idPhoto,
+        licensePhotos: [licenseFront, licenseBack],
+        idPhotos: [idFront, idBack],
       });
       expect(screen.getByText(/awaiting admin review/i)).toBeInTheDocument();
     });

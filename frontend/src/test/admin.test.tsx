@@ -1,8 +1,9 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import App from "../app/App";
 import DisputesPage from "../pages/admin/DisputesPage";
+import DriverDetailPage from "../pages/admin/DriverDetailPage";
 import { formatReference } from "../lib/presentation";
 import { clearToken } from "../lib/storage";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,6 +17,7 @@ const mockListConfig = vi.fn();
 const mockListAuditLogs = vi.fn();
 const mockGetDispute = vi.fn();
 const mockUpdateDispute = vi.fn();
+const mockGetDriver = vi.fn();
 
 vi.mock("../lib/auth", async () => {
   const actual = await vi.importActual<typeof import("../lib/auth")>("../lib/auth");
@@ -37,6 +39,7 @@ vi.mock("../lib/admin", async () => {
     listAuditLogs: (...args: Parameters<typeof actual.listAuditLogs>) => mockListAuditLogs(...args),
     getDispute: (...args: Parameters<typeof actual.getDispute>) => mockGetDispute(...args),
     updateDispute: (...args: Parameters<typeof actual.updateDispute>) => mockUpdateDispute(...args),
+    getDriver: (...args: Parameters<typeof actual.getDriver>) => mockGetDriver(...args),
   };
 });
 
@@ -52,6 +55,7 @@ beforeEach(() => {
   mockListAuditLogs.mockReset();
   mockGetDispute.mockReset();
   mockUpdateDispute.mockReset();
+  mockGetDriver.mockReset();
 
   mockGetCurrentUser.mockResolvedValue({
     data: {
@@ -67,6 +71,55 @@ beforeEach(() => {
 });
 
 describe("admin frontend integration flows", () => {
+  it("shows front and back driver KYC photos side by side", async () => {
+    mockGetDriver.mockResolvedValue({
+      data: {
+        id: "driver-1",
+        user: { fullName: "Alex Driver", email: "driver@example.test" },
+        verificationStatus: "PENDING",
+        verified: false,
+        licensePhotoUrls: ["/license-front.jpg", "/license-back.jpg"],
+        idPhotoUrls: ["/id-front.jpg", "/id-back.jpg"],
+      },
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/admin/drivers/driver-1"]}>
+        <Routes>
+          <Route path="/admin/drivers/:driverId" element={<DriverDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole("heading", { name: /identity and license documents/i })).toBeInTheDocument();
+    expect(screen.getAllByText("Front")).toHaveLength(2);
+    expect(screen.getAllByText("Back")).toHaveLength(2);
+  });
+
+  it("labels a legacy single-photo KYC record without requiring a second photo", async () => {
+    mockGetDriver.mockResolvedValue({
+      data: {
+        id: "driver-1",
+        user: { fullName: "Alex Driver", email: "driver@example.test" },
+        verificationStatus: "APPROVED",
+        verified: true,
+        licensePhotoUrls: ["/legacy-license.jpg"],
+        idPhotoUrls: ["/legacy-id.jpg"],
+      },
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/admin/drivers/driver-1"]}>
+        <Routes>
+          <Route path="/admin/drivers/:driverId" element={<DriverDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findAllByText("Existing photo (side not recorded)")).toHaveLength(2);
+    expect(screen.queryByText("Back")).not.toBeInTheDocument();
+  });
+
   it("shows dispute evidence photos when an admin loads a dispute", async () => {
     mockGetDispute.mockResolvedValue({
       data: {

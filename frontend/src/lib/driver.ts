@@ -72,14 +72,14 @@ export function getMyDriverVerification() {
 export function submitDriverVerification(payload: {
   nationalId: string;
   licenseNumber: string;
-  licensePhoto: File;
-  idPhoto: File;
+  licensePhotos: File[];
+  idPhotos: File[];
 }) {
   const formData = new FormData();
   formData.append("nationalId", payload.nationalId);
   formData.append("licenseNumber", payload.licenseNumber);
-  formData.append("licensePhoto", payload.licensePhoto);
-  formData.append("idPhoto", payload.idPhoto);
+  payload.licensePhotos.forEach((photo) => formData.append("licensePhoto", photo));
+  payload.idPhotos.forEach((photo) => formData.append("idPhoto", photo));
   return apiPost<{ data: DriverVerificationSummary }>("/api/drivers/verify", formData);
 }
 

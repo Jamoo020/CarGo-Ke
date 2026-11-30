@@ -58,16 +58,16 @@ export async function submitDriverVerificationController(req: AuthRequest, res: 
   try {
     if (!req.user) throw new AppError("Unauthorized", 401);
     const files = req.files as Record<string, Express.Multer.File[]> | undefined;
-    const licensePhoto = files?.licensePhoto?.[0];
-    const idPhoto = files?.idPhoto?.[0];
-    if (!licensePhoto || !idPhoto) {
-      throw new AppError("Both license and ID photos are required", 400);
+    const licensePhotos = files?.licensePhoto ?? [];
+    const idPhotos = files?.idPhoto ?? [];
+    if (licensePhotos.length !== 2 || idPhotos.length !== 2) {
+      throw new AppError("Two license photos and two ID photos are required", 400);
     }
 
     const data = await submitDriverVerification(
       req.user,
       { nationalId: req.body.nationalId, licenseNumber: req.body.licenseNumber },
-      { licensePhoto, idPhoto },
+      { licensePhotos, idPhotos },
     );
     res.status(200).json({ data });
   } catch (error) {

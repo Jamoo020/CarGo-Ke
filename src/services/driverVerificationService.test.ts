@@ -102,14 +102,16 @@ describe("driver verification workflow", () => {
     await fs.promises.rm(storedDirectory, { recursive: true, force: true });
   });
 
-  it("accepts verified images and resets a rejected driver to pending", async () => {
+  it("accepts front and back images for both documents and resets a rejected driver to pending", async () => {
     const response = await request(app)
       .post("/api/drivers/verify")
       .set("Authorization", "Bearer valid-token")
       .field("nationalId", "  12345678  ")
       .field("licenseNumber", "  DL-12345  ")
-      .attach("licensePhoto", jpegFile(), { filename: "license.jpg", contentType: "image/jpeg" })
-      .attach("idPhoto", jpegFile(), { filename: "national-id.jpg", contentType: "image/jpeg" });
+      .attach("licensePhoto", jpegFile(), { filename: "license-front.jpg", contentType: "image/jpeg" })
+      .attach("licensePhoto", jpegFile(), { filename: "license-back.jpg", contentType: "image/jpeg" })
+      .attach("idPhoto", jpegFile(), { filename: "national-id-front.jpg", contentType: "image/jpeg" })
+      .attach("idPhoto", jpegFile(), { filename: "national-id-back.jpg", contentType: "image/jpeg" });
 
     expect(response.status).toBe(200);
     expect(response.body.data).toMatchObject({
@@ -128,7 +130,24 @@ describe("driver verification workflow", () => {
         lastReviewedByUserId: null,
       }),
     }));
-    expect(mockStoreFile).toHaveBeenCalledTimes(2);
+    const updatedData = mockDriverUpdate.mock.calls[0][0].data;
+    expect(JSON.parse(updatedData.licensePhotoUrl)).toHaveLength(2);
+    expect(JSON.parse(updatedData.idPhotoUrl)).toHaveLength(2);
+    expect(mockStoreFile).toHaveBeenCalledTimes(4);
+  });
+
+  it("rejects a submission missing either document's back photo", async () => {
+    const response = await request(app)
+      .post("/api/drivers/verify")
+      .set("Authorization", "Bearer valid-token")
+      .field("nationalId", "12345678")
+      .field("licenseNumber", "DL-12345")
+      .attach("licensePhoto", jpegFile(), { filename: "license-front.jpg", contentType: "image/jpeg" })
+      .attach("idPhoto", jpegFile(), { filename: "national-id-front.jpg", contentType: "image/jpeg" });
+
+    expect(response.status).toBe(400);
+    expect(mockStoreFile).not.toHaveBeenCalled();
+    expect(mockDriverUpdate).not.toHaveBeenCalled();
   });
 
   it("rejects images whose content does not match the declared MIME type", async () => {
@@ -137,12 +156,37 @@ describe("driver verification workflow", () => {
       .set("Authorization", "Bearer valid-token")
       .field("nationalId", "12345678")
       .field("licenseNumber", "DL-12345")
-      .attach("licensePhoto", Buffer.from("not an image"), { filename: "license.jpg", contentType: "image/jpeg" })
-      .attach("idPhoto", jpegFile(), { filename: "national-id.jpg", contentType: "image/jpeg" });
+      .attach("licensePhoto", jpegFile(), { filename: "license-front.jpg", contentType: "image/jpeg" })
+      .attach("licensePhoto", jpegFile(), { filename: "license-back.jpg", contentType: "image/jpeg" })
+      .attach("idPhoto", jpegFile(), { filename: "national-id-front.jpg", contentType: "image/jpeg" })
+      .attach("idPhoto", Buffer.from("not an image"), { filename: "national-id-back.jpg", contentType: "image/jpeg" });
 
     expect(response.status).toBe(400);
     expect(mockDriverUpdate).not.toHaveBeenCalled();
     expect(mockStoreFile).not.toHaveBeenCalled();
+  });
+
+  it("authorizes retrieval of a back photo stored in a JSON URL list", async () => {
+    mockDriverFindUnique.mockResolvedValue({
+      userId: driverUserId,
+      licensePhotoUrl: JSON.stringify([
+        `/api/drivers/${driverId}/verification/photos/11111111111111111111111111111111.jpg`,
+        `/api/drivers/${driverId}/verification/photos/${validFileName}`,
+      ]),
+      idPhotoUrl: null,
+    });
+    mockRetrieveFile.mockResolvedValue({
+      fileData: Buffer.from("image"),
+      mimeType: "image/jpeg",
+      fileName: validFileName,
+    });
+
+    const response = await request(app)
+      .get(`/api/drivers/${driverId}/verification/photos/${validFileName}`)
+      .set("Authorization", "Bearer valid-token");
+
+    expect(response.status).toBe(200);
+    expect(mockRetrieveFile).toHaveBeenCalled();
   });
 
   it("does not reveal a driver's KYC photos to another driver", async () => {

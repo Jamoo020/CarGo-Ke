@@ -84,6 +84,10 @@ export default function DriverDetailPage() {
 
   const status = driver.verificationStatus ?? "PENDING";
   const validNext = DRIVER_TRANSITIONS[status] ?? [];
+  const documentGroups = [
+    { title: "Driver’s license photo", urls: driver.licensePhotoUrls as string[], galleryTitle: "Driver license" },
+    { title: "National ID photo", urls: driver.idPhotoUrls as string[], galleryTitle: "National ID" },
+  ];
 
   return (
     <div>
@@ -99,18 +103,24 @@ export default function DriverDetailPage() {
         <p>National ID: {driver.nationalId || "Not submitted"}</p>
         <p>License number: {driver.licenseNumber || "Not submitted"}</p>
         <div className="admin-driver-kyc-grid">
-          <div>
-            <h4>Driver’s license photo</h4>
-            {driver.licensePhotoUrl ? (
-              <InspectionEvidenceGallery photoUrls={[driver.licensePhotoUrl]} title="Driver license" />
-            ) : <p>No license photo uploaded.</p>}
-          </div>
-          <div>
-            <h4>National ID photo</h4>
-            {driver.idPhotoUrl ? (
-              <InspectionEvidenceGallery photoUrls={[driver.idPhotoUrl]} title="National ID" />
-            ) : <p>No ID photo uploaded.</p>}
-          </div>
+          {documentGroups.map(({ title, urls, galleryTitle }) => (
+            <div key={galleryTitle}>
+              <h4>{title}</h4>
+              {urls.length > 0 ? (
+                <>
+                  {urls.length === 1 ? (
+                    <p>Existing photo (side not recorded)</p>
+                  ) : (
+                    <div className="admin-driver-kyc-photo-labels">
+                      <span>Front</span>
+                      <span>Back</span>
+                    </div>
+                  )}
+                  <InspectionEvidenceGallery photoUrls={urls} title={galleryTitle} />
+                </>
+              ) : <p>No photo uploaded.</p>}
+            </div>
+          ))}
         </div>
       </section>
 

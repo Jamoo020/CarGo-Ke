@@ -49,10 +49,14 @@ export default function DriverVerificationPanel() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const licensePhoto = event.currentTarget.querySelector<HTMLInputElement>('input[name="licensePhoto"]')?.files?.[0];
-    const idPhoto = event.currentTarget.querySelector<HTMLInputElement>('input[name="idPhoto"]')?.files?.[0];
-    if (!licensePhoto || !idPhoto) {
-      setError("Upload both a license photo and an ID photo.");
+    const licensePhotos = Array.from(
+      event.currentTarget.querySelector<HTMLInputElement>('input[name="licensePhoto"]')?.files ?? [],
+    );
+    const idPhotos = Array.from(
+      event.currentTarget.querySelector<HTMLInputElement>('input[name="idPhoto"]')?.files ?? [],
+    );
+    if (licensePhotos.length !== 2 || idPhotos.length !== 2) {
+      setError("Upload the front and back photo for both your driver’s license and national ID.");
       return;
     }
 
@@ -63,8 +67,8 @@ export default function DriverVerificationPanel() {
       const { data } = await submitDriverVerification({
         nationalId,
         licenseNumber,
-        licensePhoto,
-        idPhoto,
+        licensePhotos,
+        idPhotos,
       });
       setVerification(data);
       setNationalId("");
@@ -125,7 +129,7 @@ export default function DriverVerificationPanel() {
       {canSubmit && (
         <form className="driver-verification-form" onSubmit={handleSubmit}>
           <p>
-            Submit your national ID and current driver’s license. Images must be JPG, PNG, or WebP, up to 5 MB each.
+            Submit front and back photos of your national ID and current driver’s license. Select the front photo first and back photo second. Images must be JPG, PNG, or WebP, up to 5 MB each.
           </p>
           <label htmlFor="driver-national-id">National ID number</label>
           <input
@@ -145,20 +149,22 @@ export default function DriverVerificationPanel() {
             maxLength={100}
             required
           />
-          <label htmlFor="driver-license-photo">Driver’s license photo</label>
+          <label htmlFor="driver-license-photo">Driver’s license photos (front and back)</label>
           <input
             id="driver-license-photo"
             name="licensePhoto"
             type="file"
             accept="image/jpeg,image/png,image/webp"
+            multiple
             required
           />
-          <label htmlFor="driver-id-photo">National ID photo</label>
+          <label htmlFor="driver-id-photo">National ID photos (front and back)</label>
           <input
             id="driver-id-photo"
             name="idPhoto"
             type="file"
             accept="image/jpeg,image/png,image/webp"
+            multiple
             required
           />
           <button type="submit" className="primary-button" disabled={submitting}>

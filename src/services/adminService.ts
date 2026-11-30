@@ -10,6 +10,7 @@ import { prisma } from "../db";
 import { AppError } from "../errors/AppError";
 import { createAdminAuditLog } from "./adminAuditService";
 import { sendKycApprovedEmail } from "./emailService";
+import { parseDriverKycPhotoUrls } from "../lib/driverKycPhotos";
 
 export const ADMIN_CAPABILITIES = {
   USER_MANAGEMENT: "USER_MANAGEMENT",
@@ -206,8 +207,8 @@ async function applyDriverVerificationDecision(
     nextStatus === DriverVerificationStatus.APPROVED &&
     (!driver.nationalId?.trim() ||
       !driver.licenseNumber?.trim() ||
-      !driver.licensePhotoUrl ||
-      !driver.idPhotoUrl)
+      parseDriverKycPhotoUrls(driver.licensePhotoUrl).length === 0 ||
+      parseDriverKycPhotoUrls(driver.idPhotoUrl).length === 0)
   ) {
     throw new AppError("Driver cannot be approved until all identity and license documents are submitted", 409);
   }
@@ -288,7 +289,11 @@ export async function getDriverAdmin(driverId: string, currentUser?: AdminActor)
     throw new AppError("Driver not found", 404);
   }
 
-  return driver;
+  return {
+    ...driver,
+    licensePhotoUrls: parseDriverKycPhotoUrls(driver.licensePhotoUrl),
+    idPhotoUrls: parseDriverKycPhotoUrls(driver.idPhotoUrl),
+  };
 }
 
 export async function approveDriverAdmin(driverId: string, payload: { reason?: string }, currentUser: AdminActor) {

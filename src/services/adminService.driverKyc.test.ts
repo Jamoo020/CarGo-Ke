@@ -51,6 +51,24 @@ describe("driver KYC approval guard", () => {
     expect(mockTransaction).not.toHaveBeenCalled();
   });
 
+  it("does not treat empty JSON photo arrays as submitted documents", async () => {
+    mockDriverFindUnique.mockResolvedValue({
+      id: "driver-1",
+      verificationStatus: DriverVerificationStatus.PENDING,
+      nationalId: "12345678",
+      licenseNumber: "DL-123",
+      licensePhotoUrl: "[]",
+      idPhotoUrl: "[]",
+      user: { id: "driver-user-1" },
+    });
+
+    await expect(
+      approveDriverAdmin("driver-1", {}, { userId: "admin-1", role: UserRole.ADMIN }),
+    ).rejects.toMatchObject({ statusCode: 409 });
+
+    expect(mockTransaction).not.toHaveBeenCalled();
+  });
+
   it("sends the KYC approval email only after the approval transaction commits", async () => {
     const driver = {
       id: "driver-1",
