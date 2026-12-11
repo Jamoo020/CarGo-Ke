@@ -130,6 +130,32 @@ export interface TransportRequestQuoteListResponse {
   data: TransportRequestQuoteWithFinancials[];
 }
 
+export interface DriverReputationData {
+  driverId: string;
+  averageRating: number | null;
+  totalReviews: number;
+  totalCompletedTrips: number;
+  completedTrips: Array<{
+    id: string;
+    vehicleDetail: {
+      make: string;
+      model: string;
+      year: number;
+    };
+  }>;
+  reviews: Array<{
+    id: string;
+    rating: number;
+    comment: string | null;
+    createdAt: string;
+    customer: { fullName: string | null };
+  }>;
+}
+
+export interface DriverReputationResponse {
+  data: DriverReputationData;
+}
+
 export interface TripQueryResponse {
   data: Trip[];
 }

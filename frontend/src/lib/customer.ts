@@ -1,5 +1,6 @@
 import { apiGet, apiPost } from "./api";
 import {
+  DriverReputationResponse,
   TransportRequestCreatePayload,
   TransportRequestDetailResponse,
   TransportRequestQueryResponse,
@@ -31,6 +32,10 @@ export function cancelTransportRequest(id: string) {
 
 export function getTransportRequestQuotes(transportRequestId: string) {
   return apiGet<TransportRequestQuoteListResponse>(`/api/transport-requests/${transportRequestId}/quotes`);
+}
+
+export function getDriverReputation(driverId: string) {
+  return apiGet<DriverReputationResponse>(`/api/drivers/${driverId}/reputation`);
 }
 
 export function selectQuote(quoteId: string) {

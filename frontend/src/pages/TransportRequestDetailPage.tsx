@@ -13,6 +13,7 @@ import {
 } from "../lib/customer";
 import { uploadDisputeEvidence } from "../lib/disputes";
 import PaymentMethodSelector, { PaymentMethod } from "../components/payment/PaymentMethodSelector";
+import DriverReputationModal from "../components/drivers/DriverReputationModal";
 import {
   TransportRequest,
   TransportRequestQuoteWithFinancials,
@@ -109,6 +110,7 @@ export default function TransportRequestDetailPage() {
   const [quoteSelectionSuccess, setQuoteSelectionSuccess] = useState<string | null>(null);
   const [quoteConfirmation, setQuoteConfirmation] = useState<TransportRequestQuoteWithFinancials | null>(null);
   const [expandedQuoteId, setExpandedQuoteId] = useState<string | null>(null);
+  const [reputationDriver, setReputationDriver] = useState<{ id: string; name: string } | null>(null);
   const [isDiscoveringTrip, setIsDiscoveringTrip] = useState(false);
   const [tripDiscoveryError, setTripDiscoveryError] = useState<string | null>(null);
   const [pickupInspection, setPickupInspection] = useState<any | null>(null);
@@ -867,6 +869,16 @@ export default function TransportRequestDetailPage() {
                   >
                     {isExpanded ? "Hide details" : "View details"}
                   </button>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => setReputationDriver({
+                      id: quote.driverId,
+                      name: quote.driver?.user?.fullName ?? "Driver",
+                    })}
+                  >
+                    View Reputation
+                  </button>
 
                   {showSelect ? (
                     <button
@@ -1402,6 +1414,13 @@ export default function TransportRequestDetailPage() {
           )}
         </section>
       )}
+      {reputationDriver ? (
+        <DriverReputationModal
+          driverId={reputationDriver.id}
+          driverName={reputationDriver.name}
+          onClose={() => setReputationDriver(null)}
+        />
+      ) : null}
     </section>
   );
 }
