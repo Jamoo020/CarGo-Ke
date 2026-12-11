@@ -14,6 +14,7 @@ import {
   submitDriverVerificationController,
   withdrawDriverFundsController,
 } from "../controllers/driverController";
+import { getDriverReputationController } from "../controllers/driverReputationController";
 
 const upload = multer({
   storage: multer.diskStorage({
@@ -69,6 +70,7 @@ const validateDriverDocumentMagicBytes: RequestHandler = async (req, _res, next)
 
 const router = Router();
 
+router.get("/drivers/:driverId/reputation", authenticate, getDriverReputationController);
 router.get(
   "/drivers/me/verification",
   authenticate,

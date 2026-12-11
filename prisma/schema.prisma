@@ -24,6 +24,7 @@ model User {
   updatedAt                   DateTime                 @updatedAt
   transportRequests           TransportRequest[]       @relation("CustomerRequests")
   authoredTrips               Trip[]                   @relation("CustomerTrips")
+  customerReviews            Review[]                 @relation("CustomerReviews")
   payments                    Payment[]
   refunds                     Refund[]                 @relation("UserRefunds")
   disputes                    Dispute[]                @relation("CustomerDisputes")
@@ -254,6 +255,7 @@ model Driver {
   updatedAt            DateTime                  @updatedAt
   quotes               DriverQuote[]
   trips                Trip[]
+  reviews              Review[]
   inspections          Inspection[]
   gpsLocations         GpsLocation[]
   wallet               DriverWallet?             @relation("DriverWalletToDriver")
@@ -303,6 +305,7 @@ model Trip {
   createdAt                  DateTime         @default(now())
   updatedAt                  DateTime         @updatedAt
   payment                    Payment?
+  review                     Review?
   paymentAttempts            PaymentAttempt[]
   tripWallet                 TripWallet?
   dispute                    Dispute?
@@ -314,6 +317,21 @@ model Trip {
   milestones                 TripMilestone[]
 
   @@index([driverId, status])
+}
+
+model Review {
+  id         String   @id @default(uuid())
+  trip       Trip     @relation(fields: [tripId], references: [id])
+  tripId     String   @unique
+  driver     Driver   @relation(fields: [driverId], references: [id])
+  driverId   String
+  customer   User     @relation("CustomerReviews", fields: [customerId], references: [id])
+  customerId String
+  rating     Int
+  comment    String?
+  createdAt  DateTime @default(now())
+
+  @@index([driverId, createdAt])
 }
 
 enum InspectionType {
