@@ -1,0 +1,13 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const authMiddleware_1 = require("../middleware/authMiddleware");
+const quoteController_1 = require("../controllers/quoteController");
+const validateRequest_1 = require("../middleware/validateRequest");
+const router = (0, express_1.Router)();
+router.post("/transport-requests/:transportRequestId/quotes", authMiddleware_1.authenticate, validateRequest_1.validateCreateDriverQuote, quoteController_1.createQuote);
+router.get("/transport-requests/:transportRequestId/quotes", authMiddleware_1.authenticate, quoteController_1.listQuotes);
+router.get("/quotes/:id", authMiddleware_1.authenticate, quoteController_1.getQuote);
+router.post("/quotes/:id/select", authMiddleware_1.authenticate, quoteController_1.chooseQuote);
+router.get("/drivers/me/quotes", authMiddleware_1.authenticate, quoteController_1.listDriverQuotes);
+exports.default = router;

@@ -1,0 +1,18 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const authMiddleware_1 = require("../middleware/authMiddleware");
+const paymentController_1 = require("../controllers/paymentController");
+const validateRequest_1 = require("../middleware/validateRequest");
+const rateLimitMiddleware_1 = require("../middleware/rateLimitMiddleware");
+const router = (0, express_1.Router)();
+router.post("/trips/:tripId/payments", rateLimitMiddleware_1.paymentInitiationRateLimiter, authMiddleware_1.authenticate, paymentController_1.createPayment);
+router.post("/payments/:paymentId/confirm", authMiddleware_1.authenticate, validateRequest_1.validateConfirmPayment, paymentController_1.confirmPayment);
+router.post("/payments/:paymentId/mock-mpesa-success", rateLimitMiddleware_1.paymentInitiationRateLimiter, authMiddleware_1.authenticate, paymentController_1.simulateMockPaymentSuccess);
+router.post("/payments/mpesa-callback", rateLimitMiddleware_1.paymentWebhookRateLimiter, paymentController_1.mpesaPaymentCallback);
+router.post("/payments/mpesa-b2c-result", rateLimitMiddleware_1.paymentWebhookRateLimiter, paymentController_1.mpesaB2cResultCallback);
+router.post("/payments/mpesa-b2c-timeout", rateLimitMiddleware_1.paymentWebhookRateLimiter, paymentController_1.mpesaB2cTimeoutCallback);
+router.post("/payments/webhook", rateLimitMiddleware_1.paymentWebhookRateLimiter, paymentController_1.paymentWebhook);
+router.get("/payments/:paymentId", authMiddleware_1.authenticate, paymentController_1.getPaymentById);
+router.get("/trips/:tripId/payments", authMiddleware_1.authenticate, paymentController_1.getPaymentForTrip);
+exports.default = router;

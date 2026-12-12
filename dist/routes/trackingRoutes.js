@@ -1,0 +1,14 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const authMiddleware_1 = require("../middleware/authMiddleware");
+const gpsController_1 = require("../controllers/gpsController");
+const milestoneController_1 = require("../controllers/milestoneController");
+const validateRequest_1 = require("../middleware/validateRequest");
+const router = (0, express_1.Router)();
+router.post("/trips/:tripId/gps", authMiddleware_1.authenticate, validateRequest_1.validateGpsLocation, gpsController_1.createGpsLocationController);
+router.get("/trips/:tripId/gps", authMiddleware_1.authenticate, gpsController_1.listGpsLocationsController);
+router.get("/trips/:tripId/gps/last", authMiddleware_1.authenticate, gpsController_1.getLastGpsLocationController);
+router.post("/trips/:tripId/milestones", authMiddleware_1.authenticate, validateRequest_1.validateTripMilestone, milestoneController_1.createTripMilestoneController);
+router.get("/trips/:tripId/milestones", authMiddleware_1.authenticate, milestoneController_1.listTripMilestonesController);
+exports.default = router;
